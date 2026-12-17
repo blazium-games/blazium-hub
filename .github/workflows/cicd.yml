@@ -370,7 +370,8 @@ jobs:
 
       - name: Install SCons
         if: steps.bin-cache.outputs.cache-hit != 'true'
-        run: pip install scons==4.10.1
+        # blazium_4.8 now compresses embedded data with zstd at build time (methods.py).
+        run: pip install scons==4.10.1 zstandard
 
       - uses: ilammy/msvc-dev-cmd@v1
         if: steps.bin-cache.outputs.cache-hit != 'true' && runner.os == 'Windows'
