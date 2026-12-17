@@ -2,6 +2,7 @@ extends VBoxContainer
 
 const NewsFeed := preload("res://scripts/gdscript/news_feed.gd")
 const HubSanitize := preload("res://scripts/gdscript/hub_sanitize.gd")
+const HubText := preload("res://scripts/gdscript/hub_text.gd")
 const NEWS_PANEL_SCENE: PackedScene = preload("res://scenes/views/news_panel.tscn")
 
 @onready var refresh_btn: Button = %RefreshNewsBtn
@@ -97,7 +98,7 @@ func _on_refresh() -> void:
 		items = NewsFeed.read_cache()
 		from_cache = not items.is_empty()
 		if items.is_empty():
-			_set_status(CdnClient.get_last_error() if not CdnClient.get_last_error().is_empty() else "Failed to load news")
+			_set_status(HubText.friendly_error(CdnClient.get_last_error()) if not CdnClient.get_last_error().is_empty() else "Couldn't load the news. Try Refresh.")
 			_loading = false
 			return
 	else:
@@ -106,7 +107,7 @@ func _on_refresh() -> void:
 			items = NewsFeed.read_cache()
 			from_cache = not items.is_empty()
 			if items.is_empty():
-				_set_status("News feed was empty")
+				_set_status("No news yet. Check back soon.")
 				_loading = false
 				return
 		else:
@@ -115,9 +116,9 @@ func _on_refresh() -> void:
 	_items = items
 	_populate_list()
 	if from_cache:
-		_set_status("Showing cached news (%d)" % _items.size())
+		_set_status("Showing news saved from last time (%d articles). Couldn't reach the server." % _items.size())
 	else:
-		_set_status("%d articles" % _items.size())
+		_set_status("%s · Click one to read it" % HubText.plural(_items.size(), "article"))
 	_loading = false
 
 
@@ -154,14 +155,14 @@ func _open_article(item: Dictionary) -> void:
 	if slug.is_empty():
 		slug = NewsFeed.slug_from_link(str(item.get("link", "")))
 	if not HubSanitize.is_valid_slug(slug):
-		_set_status("Article has no valid slug")
+		_set_status("This article can't be opened.")
 		return
 
-	_set_status("Loading %s…" % slug)
+	_set_status("Loading the article…")
 	var meta_path := CdnClient.article_meta_path(slug)
 	var bbcode_path := CdnClient.article_bbcode_path(slug)
 	if meta_path.is_empty() or bbcode_path.is_empty():
-		_set_status("Article path rejected")
+		_set_status("This article can't be opened.")
 		return
 	var meta_text := await CdnClient.fetch_text(meta_path, true)
 	var hosts_bb := ""
@@ -171,7 +172,7 @@ func _open_article(item: Dictionary) -> void:
 
 	var bbcode := await CdnClient.fetch_text(bbcode_path, true)
 	if bbcode.is_empty():
-		_set_status(CdnClient.get_last_error() if not CdnClient.get_last_error().is_empty() else "Failed to load article")
+		_set_status(HubText.friendly_error(CdnClient.get_last_error()) if not CdnClient.get_last_error().is_empty() else "Couldn't load this article. Try again.")
 		return
 
 	bbcode = NewsFeed.sanitize_bbcode(bbcode)
@@ -180,7 +181,7 @@ func _open_article(item: Dictionary) -> void:
 	_set_hosts_bbcode(hosts_bb)
 	_render_article_bbcode(bbcode)
 	_show_detail()
-	_set_status(slug)
+	_set_status("")
 
 
 func _localize_images(bbcode: String) -> String:

@@ -58,6 +58,10 @@ local CdnClient = {
 		return "/articles/" .. tostring(slug) .. "/meta.json"
 	end,
 
+	starters_catalog_path = function(_self)
+		return "/starters/starters.json"
+	end,
+
 	-- Network fetch lives in the GDScript autoload; Luau mirror exposes path helpers + CDN base.
 	cdn_base = function(_self)
 		return CDN_BASE

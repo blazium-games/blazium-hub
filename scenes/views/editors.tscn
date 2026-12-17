@@ -8,10 +8,12 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+theme_override_constants/separation = 8
 script = ExtResource("1")
 
 [node name="Header" type="HBoxContainer" parent="."]
 layout_mode = 2
+theme_override_constants/separation = 16
 
 [node name="Title" type="Label" parent="Header"]
 layout_mode = 2
@@ -19,21 +21,36 @@ size_flags_horizontal = 3
 theme_type_variation = &"SmallHeaderLabel"
 text = "Editors"
 
+[node name="ChannelLabel" type="Label" parent="Header"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.65)
+text = "Show versions from"
+
 [node name="ChannelOption" type="OptionButton" parent="Header"]
 unique_name_in_owner = true
 layout_mode = 2
+tooltip_text = "Stable: tested releases (recommended).
+Preview: release candidates for the next version.
+Nightly: built every day, newest features, may be unstable."
 mouse_default_cursor_shape = 2
 
 [node name="RefreshEditorsBtn" type="Button" parent="Header"]
 unique_name_in_owner = true
 layout_mode = 2
+tooltip_text = "Check again for installed editors and new versions"
 mouse_default_cursor_shape = 2
-theme_type_variation = &"FilledButton"
 text = "Refresh"
+
+[node name="Intro" type="Label" parent="."]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.65)
+text = "The Blazium editor is where you build your game. Pick a version on the right to install it, or select an installed one to remove it."
+autowrap_mode = 3
 
 [node name="Split" type="HSplitContainer" parent="."]
 layout_mode = 2
 size_flags_vertical = 3
+theme_override_constants/separation = 12
 
 [node name="InstalledCol" type="VBoxContainer" parent="Split"]
 layout_mode = 2
@@ -41,7 +58,7 @@ size_flags_horizontal = 3
 
 [node name="InstalledLabel" type="Label" parent="Split/InstalledCol"]
 layout_mode = 2
-text = "Installed (blazium-cli)"
+text = "Installed on this computer"
 
 [node name="InstalledList" type="ItemList" parent="Split/InstalledCol"]
 unique_name_in_owner = true
@@ -52,15 +69,17 @@ size_flags_vertical = 3
 unique_name_in_owner = true
 layout_mode = 2
 mouse_default_cursor_shape = 2
-text = "Uninstall selected"
+disabled = true
+text = "Uninstall"
 
 [node name="AvailableCol" type="VBoxContainer" parent="Split"]
 layout_mode = 2
 size_flags_horizontal = 3
 
 [node name="AvailableLabel" type="Label" parent="Split/AvailableCol"]
+unique_name_in_owner = true
 layout_mode = 2
-text = "Available (cdn.blazium.app)"
+text = "Available to download"
 
 [node name="AvailableList" type="ItemList" parent="Split/AvailableCol"]
 unique_name_in_owner = true
@@ -72,39 +91,72 @@ unique_name_in_owner = true
 layout_mode = 2
 mouse_default_cursor_shape = 2
 theme_type_variation = &"FilledButton"
-text = "Install selected"
+disabled = true
+text = "Install"
 
-[node name="EditorsStatus" type="Label" parent="."]
+[node name="StatusRow" type="HBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="EditorsStatus" type="Label" parent="StatusRow"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 1, 1, 0.75)
+clip_text = true
+text_overrun_behavior = 3
 
-[node name="HBoxContainer" type="HBoxContainer" parent="."]
+[node name="ToggleConsoleButton" type="Button" parent="StatusRow"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Show the technical details of what Hub and blazium-cli are doing"
+mouse_default_cursor_shape = 2
+toggle_mode = true
+text = "Show activity log"
+
+[node name="ConsoleBox" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.7
+
+[node name="HBoxContainer" type="HBoxContainer" parent="ConsoleBox"]
 layout_mode = 2
 
-[node name="ConsoleLabel" type="Label" parent="HBoxContainer"]
+[node name="ConsoleLabel" type="Label" parent="ConsoleBox/HBoxContainer"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"SmallHeaderLabel"
-text = "Console"
+theme_override_font_sizes/font_size = 20
+text = "Activity log"
 
-[node name="CopyConsoleButton" type="Button" parent="HBoxContainer"]
+[node name="CopyConsoleButton" type="Button" parent="ConsoleBox/HBoxContainer"]
 unique_name_in_owner = true
 layout_mode = 2
+tooltip_text = "Copy the log, e.g. to share it when asking for help"
 mouse_default_cursor_shape = 2
-theme_type_variation = &"FilledButton"
 text = "Copy"
 
-[node name="ClearConsoleButton" type="Button" parent="HBoxContainer"]
+[node name="ClearConsoleButton" type="Button" parent="ConsoleBox/HBoxContainer"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_default_cursor_shape = 2
 text = "Clear"
 
-[node name="EditorsConsole" type="TextEdit" parent="."]
+[node name="EditorsConsole" type="TextEdit" parent="ConsoleBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 140)
+custom_minimum_size = Vector2(0, 120)
 layout_mode = 2
 size_flags_vertical = 3
-placeholder_text = "CLI and Hub messages appear here…"
+placeholder_text = "Nothing here yet. Messages from Hub and blazium-cli show up here."
 editable = false
 wrap_mode = 1
+
+[node name="UninstallConfirmDialog" type="ConfirmationDialog" parent="."]
+unique_name_in_owner = true
+title = "Uninstall editor?"
+size = Vector2i(460, 150)
+ok_button_text = "Uninstall"
+cancel_button_text = "Keep it"
+dialog_autowrap = true
