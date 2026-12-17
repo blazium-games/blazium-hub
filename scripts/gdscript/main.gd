@@ -1,14 +1,19 @@
 extends Control
 
 const DATA_COLLECTION_PROMPT := preload("res://scenes/views/data_collection_prompt.tscn")
+const HubText := preload("res://scripts/gdscript/hub_text.gd")
+
+enum Page { PROJECTS, TEMPLATES, EDITORS, NEWS, SETTINGS }
 
 @onready var nav_projects: Button = %NavProjects
+@onready var nav_templates: Button = %NavTemplates
 @onready var nav_editors: Button = %NavEditors
 @onready var nav_news: Button = %NavNews
 @onready var nav_settings: Button = %NavSettings
 @onready var pages: TabContainer = %Pages
 @onready var status_label: Label = %StatusLabel
 @onready var projects_view: Control = %ProjectsView
+@onready var templates_view: Control = %TemplatesView
 @onready var editors_view: Control = %EditorsView
 @onready var news_view: Control = %NewsView
 @onready var settings_view: Control = %SettingsView
@@ -18,10 +23,20 @@ const DATA_COLLECTION_PROMPT := preload("res://scenes/views/data_collection_prom
 func _ready() -> void:
 	if HubSelfTest != null and HubSelfTest.active:
 		return
-	nav_projects.pressed.connect(_select_tab.bind(0))
-	nav_editors.pressed.connect(_select_tab.bind(1))
-	nav_news.pressed.connect(_select_tab.bind(2))
-	nav_settings.pressed.connect(_select_tab.bind(3))
+	nav_projects.pressed.connect(_select_tab.bind(Page.PROJECTS))
+	nav_templates.pressed.connect(_select_tab.bind(Page.TEMPLATES))
+	nav_editors.pressed.connect(_select_tab.bind(Page.EDITORS))
+	nav_news.pressed.connect(_select_tab.bind(Page.NEWS))
+	nav_settings.pressed.connect(_select_tab.bind(Page.SETTINGS))
+	nav_projects.tooltip_text = "Your projects: open, run, or add new ones"
+	nav_templates.tooltip_text = "Start a new project from a ready-made template"
+	nav_editors.tooltip_text = "Install and remove Blazium editor versions"
+	nav_news.tooltip_text = "Latest news from the Blazium team"
+	nav_settings.tooltip_text = "Hub preferences, privacy, updates, and the activity log"
+	if projects_view.has_signal("browse_templates_requested"):
+		projects_view.browse_templates_requested.connect(_select_tab.bind(Page.TEMPLATES))
+	if templates_view.has_signal("show_projects_requested"):
+		templates_view.show_projects_requested.connect(_select_tab.bind(Page.PROJECTS))
 	discord_button.pressed.connect(OS.shell_open.bind("https://discord.gg/XHUTvnxhDR"))
 	if HubState:
 		HubState.error_message.connect(_on_error)
@@ -30,7 +45,7 @@ func _ready() -> void:
 		UriRouter.toast.connect(_on_error)
 	if HubUpdates:
 		HubUpdates.status_changed.connect(_on_error)
-	_select_tab(0)
+	_select_tab(Page.PROJECTS)
 	call_deferred("_initial_refresh")
 	call_deferred("_maybe_show_data_collection_prompt")
 	DisplayServer.window_set_min_size(Vector2i(800, 520))
@@ -56,16 +71,21 @@ func _on_data_collection_consent(enabled: bool, anonymous: bool) -> void:
 
 func _select_tab(idx: int) -> void:
 	pages.current_tab = idx
-	nav_projects.set_pressed_no_signal(idx == 0)
-	nav_editors.set_pressed_no_signal(idx == 1)
-	nav_news.set_pressed_no_signal(idx == 2)
-	nav_settings.set_pressed_no_signal(idx == 3)
-	if idx == 2 and news_view and news_view.has_method("ensure_loaded"):
+	nav_projects.set_pressed_no_signal(idx == Page.PROJECTS)
+	nav_templates.set_pressed_no_signal(idx == Page.TEMPLATES)
+	nav_editors.set_pressed_no_signal(idx == Page.EDITORS)
+	nav_news.set_pressed_no_signal(idx == Page.NEWS)
+	nav_settings.set_pressed_no_signal(idx == Page.SETTINGS)
+	if idx == Page.PROJECTS and projects_view.has_method("reload"):
+		projects_view.reload()
+	if idx == Page.TEMPLATES and templates_view and templates_view.has_method("ensure_loaded"):
+		templates_view.ensure_loaded()
+	if idx == Page.NEWS and news_view and news_view.has_method("ensure_loaded"):
 		news_view.ensure_loaded()
 
 
 func _initial_refresh() -> void:
-	status_label.text = "Refreshing…"
+	status_label.text = "Loading your projects and editors…"
 	HubState.refresh_all()
 	if SystemTray and SystemTray.has_method("refresh_menu"):
 		SystemTray.refresh_menu()
@@ -79,16 +99,12 @@ func _launch_update_check() -> void:
 
 
 func _on_error(msg: String) -> void:
-	if msg.contains("did not become ready"):
-		status_label.text = "Editor launched but remote control did not become ready."
-	elif msg.contains("no main scene"):
-		status_label.text = "No main scene. Open the project and set one before running."
-	elif msg.length() > 160:
-		status_label.text = msg.substr(0, 157) + "…"
-	else:
-		status_label.text = msg
 	if HubLog and not msg.is_empty():
 		HubLog.append(msg)
+	if msg.is_empty():
+		return
+	# Raw CLI / HTTP errors get plain wording; ordinary progress lines pass through.
+	status_label.text = HubText.friendly_error(msg)
 
 
 func _on_refreshed() -> void:

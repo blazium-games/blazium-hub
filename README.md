@@ -37,10 +37,12 @@ How this engine differs from Godot, Redot, Unity, and Unreal is in the [engine R
 
 ## Features
 
-- **Projects** — list / add / remove / open the editor / run the game via `blazium-cli --json`
-- **Editors** — CDN catalogs (`release` / `nightly`) + CLI install/uninstall
+- **Projects** — list / add / remove / open the editor / run the game via `blazium-cli --json`; New Project creates an empty project (validated name + folder) and links to Templates
+- **Templates** — browse the starters in [`starters.json`](https://cdn.blazium.app/starters/starters.json) (search, 2D / 3D / Mobile & Web filters, friendly titles and tags, "Start editing at" scene), then create a project from one: pick a name and folder, Hub downloads it with `blazium-cli starters download`, sets `config/name`, registers it, and offers *Open in editor* / *Go to Projects* / *Show folder*. Optional catalog fields `header` (1280x640 PNG banner), `screenshot` (PNG) and `video` (MP4/WebM) must be `https://cdn.blazium.app/starters/…`. Cards show header → screenshot → placeholder; the detail view shows the header as a wide banner above the screenshot (one image alone becomes the large image). Images are PNG-only (`Image.load_png_from_buffer`), resized (headers 960 px, screenshots 640 px) and cached in `user://starter_thumbs` (24 MB cap, oldest evicted). Templates without images get a themed placeholder; videos open in the browser (*Watch preview*). Logic lives in [`hub_starters.gd`](scripts/gdscript/hub_starters.gd)
+- **Editors** — CDN catalogs (Stable / Preview / Nightly) + CLI install/uninstall, with the activity log tucked behind *Show activity log*
 - **News** — Blazium articles from `cdn.blazium.app/articles/rss.xml`, readable in-app (BBCode body + external `hosts` links from each article’s `meta.json`)
-- **Settings** — CLI path, editor install path, close-to-tray (Windows), CLI upgrade check
+- **Settings** — CLI path, editor install path, close-to-tray (Windows), privacy, update check, activity log
+- **Plain-language messages** — raw CLI/CDN errors are logged in full and shown to people through [`hub_text.gd`](scripts/gdscript/hub_text.gd)
 - **System tray** (Windows) — show, recent projects, quit
 - **URI scheme** `blazium://` — registered by Windows/Linux installers
 
@@ -48,7 +50,7 @@ How this engine differs from Godot, Redot, Unity, and Unreal is in the [engine R
 
 Untrusted ingress (CDN, News BBCode/`hosts`, SingleInstance IPC, `hub_remote.json`, CLI JSON, URIs, settings paths) goes through [`scripts/gdscript/hub_sanitize.gd`](scripts/gdscript/hub_sanitize.gd):
 
-- **CDN fetches** — `https://cdn.blazium.app` only, with response size caps
+- **CDN fetches** — `https://cdn.blazium.app` only, with response size caps (starter screenshots/videos additionally limited to `/starters/`, starter names to `[a-z0-9_-]`, GitHub links to `https://github.com/`)
 - **External opens** — `https` only (no `javascript:` / credentials); BBCode tags allowlisted before display
 - **remote_control** — bind host forced to loopback even if config is poisoned
 - **SingleInstance / URIs** — only `SHOW` or `blazium:` messages; non-scheme URIs rejected

@@ -22,7 +22,20 @@ func _initialize() -> void:
 	if ClassDB.class_exists("LuauScript") or ClassDB.class_exists("LuauScriptLanguage"):
 		autowork.add_directory("res://tests/luau", "test_", ".luau")
 
+	# Suites call HubSettings.save_settings(); keep the developer's real Hub settings intact.
+	var settings_path := "user://hub_settings.cfg"
+	var had_settings := FileAccess.file_exists(settings_path)
+	var settings_backup := FileAccess.get_file_as_bytes(settings_path) if had_settings else PackedByteArray()
+
 	autowork.run_tests()
+
+	if had_settings:
+		var f := FileAccess.open(settings_path, FileAccess.WRITE)
+		if f:
+			f.store_buffer(settings_backup)
+			f.close()
+	elif FileAccess.file_exists(settings_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(settings_path))
 	var fails: int = autowork.get_fail_count()
 	print("Autowork done: pass=%d fail=%d pending=%d" % [
 		autowork.get_pass_count(), fails, autowork.get_pending_count()

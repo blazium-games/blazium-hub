@@ -154,7 +154,7 @@ func check_and_prompt(clear_session_dismissals: bool = false) -> void:
 	if data == null:
 		_last_summary = HubCli.get_last_error()
 		if _last_summary.is_empty():
-			_last_summary = "Update check skipped"
+			_last_summary = "Couldn't check for updates right now"
 		status_changed.emit(_last_summary)
 		_busy = false
 		return
@@ -171,11 +171,11 @@ func check_and_prompt(clear_session_dismissals: bool = false) -> void:
 	)
 	_queue = build_update_queue(products, _dismissed, _declined_editor_versions())
 	if _queue.is_empty():
-		_last_summary = "All products up to date"
+		_last_summary = "Everything is up to date"
 		status_changed.emit(_last_summary)
 		_busy = false
 		return
-	_last_summary = "%d update(s) available" % _queue.size()
+	_last_summary = ("1 update available" if _queue.size() == 1 else "%d updates available" % _queue.size())
 	status_changed.emit(_last_summary)
 	_show_next()
 

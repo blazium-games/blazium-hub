@@ -71,6 +71,8 @@ func test_010_cdn_client_luau() -> void:
 	assert_true(node.has_method("editors_for"), "editors_for")
 	assert_true(node.has_method("latest_path"), "latest_path")
 	assert_true(node.has_method("catalog_channel_alias"), "catalog_channel_alias")
+	assert_true(node.has_method("starters_catalog_path"), "starters_catalog_path")
+	assert_eq(str(node.call("starters_catalog_path")), CdnClient.starters_catalog_path(), "starters path mirrors GDScript")
 	assert_eq(str(node.call("latest_path", "release")), "/catalog/versions/release/latest.json")
 	assert_eq(str(node.call("latest_path", "nightly", "blazium_4.8")), "/catalog/versions/nightly/blazium_4.8/latest.json")
 	assert_eq(str(node.call("latest_path", "release", "nope")), "")

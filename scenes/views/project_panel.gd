@@ -5,6 +5,7 @@ extends PanelContainer
 signal open_project(_path: String)
 signal run_project(_path: String)
 signal remove_project(_path: String)
+signal show_in_folder(_path: String)
 signal favorite_changed(_path: String, favorite: bool)
 
 @export var project_name: String:
@@ -18,6 +19,7 @@ signal favorite_changed(_path: String, favorite: bool)
 		project_path = v
 		if is_node_ready():
 			project_path_label.text = v
+			project_path_label.tooltip_text = v
 			var icon_path: String = project_path.path_join("icon.svg")
 			if FileAccess.file_exists(icon_path):
 				var _str: String = FileAccess.get_file_as_string(icon_path)
@@ -47,6 +49,7 @@ var busy: bool = false:
 
 
 func _ready() -> void:
+	project_path_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	get_viewport().gui_focus_changed.connect(_on_gui_focus_changed)
 	project_name = project_name
 	project_path = project_path
@@ -83,6 +86,8 @@ func _on_run_project_pressed():
 func _on_settings_menu_id_pressed(_id: int):
 	if _id == 0:
 		remove_project.emit(project_path)
+	elif _id == 1:
+		show_in_folder.emit(project_path)
 
 
 func _on_gui_focus_changed(node: Control):

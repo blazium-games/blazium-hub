@@ -8,7 +8,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
 script = ExtResource("1")
 
 [node name="Title" type="Label" parent="."]
@@ -16,117 +16,158 @@ layout_mode = 2
 theme_type_variation = &"SmallHeaderLabel"
 text = "Settings"
 
-[node name="CliRow" type="HBoxContainer" parent="."]
+[node name="Scroll" type="ScrollContainer" parent="."]
 layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
 
-[node name="CliLabel" type="Label" parent="CliRow"]
-custom_minimum_size = Vector2(160, 0)
+[node name="Sections" type="VBoxContainer" parent="Scroll"]
 layout_mode = 2
-text = "blazium-cli path"
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 8
 
-[node name="CliPathEdit" type="LineEdit" parent="CliRow"]
+[node name="ToolsHeader" type="Label" parent="Scroll/Sections"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.752941, 0.482353, 0.878431, 1)
+text = "Blazium tools"
+
+[node name="CliRow" type="HBoxContainer" parent="Scroll/Sections"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="CliLabel" type="Label" parent="Scroll/Sections/CliRow"]
+custom_minimum_size = Vector2(200, 0)
+layout_mode = 2
+tooltip_text = "blazium-cli is the helper program Hub uses to install editors and manage projects."
+mouse_filter = 1
+text = "blazium-cli location"
+
+[node name="CliPathEdit" type="LineEdit" parent="Scroll/Sections/CliRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-placeholder_text = "Auto-detect from PATH"
+tooltip_text = "Press Enter to save. Leave empty to find blazium-cli automatically."
+placeholder_text = "Found automatically (leave empty unless Hub can't find it)"
 
-[node name="BrowseCliBtn" type="Button" parent="CliRow"]
+[node name="BrowseCliBtn" type="Button" parent="Scroll/Sections/CliRow"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_default_cursor_shape = 2
-text = "Browse"
+text = "Browse…"
 
-[node name="InstallRow" type="HBoxContainer" parent="."]
+[node name="InstallRow" type="HBoxContainer" parent="Scroll/Sections"]
 layout_mode = 2
+theme_override_constants/separation = 8
 
-[node name="InstallLabel" type="Label" parent="InstallRow"]
-custom_minimum_size = Vector2(160, 0)
+[node name="InstallLabel" type="Label" parent="Scroll/Sections/InstallRow"]
+custom_minimum_size = Vector2(200, 0)
 layout_mode = 2
-text = "Editor install path"
+tooltip_text = "Editors you install from the Editors page are stored here."
+mouse_filter = 1
+text = "Editors are installed in"
 
-[node name="InstallPathEdit" type="LineEdit" parent="InstallRow"]
+[node name="InstallPathEdit" type="LineEdit" parent="Scroll/Sections/InstallRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="BrowseInstallBtn" type="Button" parent="InstallRow"]
+[node name="BrowseInstallBtn" type="Button" parent="Scroll/Sections/InstallRow"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_default_cursor_shape = 2
-text = "Browse"
+text = "Browse…"
 
-[node name="SetInstallPathBtn" type="Button" parent="InstallRow"]
+[node name="SetInstallPathBtn" type="Button" parent="Scroll/Sections/InstallRow"]
 unique_name_in_owner = true
 layout_mode = 2
+tooltip_text = "Save this folder. Editors you already installed are moved there."
 mouse_default_cursor_shape = 2
 theme_type_variation = &"FilledButton"
-text = "Apply"
+text = "Save"
 
-[node name="CloseToTrayCheck" type="CheckBox" parent="."]
+[node name="CheckUpgradeBtn" type="Button" parent="Scroll/Sections"]
 unique_name_in_owner = true
 layout_mode = 2
-mouse_default_cursor_shape = 2
-text = "Close window to system tray (Windows)"
-flat = true
-
-[node name="HBoxContainer" type="HBoxContainer" parent="."]
-layout_mode = 2
-
-[node name="DataCollectionCheck" type="CheckBox" parent="HBoxContainer"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_default_cursor_shape = 2
-text = "Help us out by sharing data"
-flat = true
-
-[node name="AnonymousCheck" type="CheckBox" parent="HBoxContainer"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_default_cursor_shape = 2
-text = "Keep my data anonymous"
-flat = true
-
-[node name="CheckUpgradeBtn" type="Button" parent="."]
-unique_name_in_owner = true
-layout_mode = 2
+size_flags_horizontal = 0
+tooltip_text = "Check for new versions of Hub, blazium-cli, and the crash reporter"
 mouse_default_cursor_shape = 2
 theme_type_variation = &"FilledButton"
-text = "Check blazium-cli updates"
+text = "Check for updates"
 
-[node name="LogsBtnRow" type="HBoxContainer" parent="."]
+[node name="HSep1" type="HSeparator" parent="Scroll/Sections"]
 layout_mode = 2
 
-[node name="LogsLabel" type="Label" parent="LogsBtnRow"]
+[node name="AppHeader" type="Label" parent="Scroll/Sections"]
 layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"SmallHeaderLabel"
-text = "  Logs  "
+theme_override_colors/font_color = Color(0.752941, 0.482353, 0.878431, 1)
+text = "Window"
 
-[node name="CopyLogsBtn" type="Button" parent="LogsBtnRow"]
+[node name="CloseToTrayCheck" type="CheckBox" parent="Scroll/Sections"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_default_cursor_shape = 2
-theme_type_variation = &"FilledButton"
+text = "Keep Hub running in the system tray when I close the window"
+flat = true
+
+[node name="HSep2" type="HSeparator" parent="Scroll/Sections"]
+layout_mode = 2
+
+[node name="PrivacyHeader" type="Label" parent="Scroll/Sections"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.752941, 0.482353, 0.878431, 1)
+text = "Privacy"
+
+[node name="DataCollectionCheck" type="CheckBox" parent="Scroll/Sections"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_default_cursor_shape = 2
+text = "Send crash reports and usage statistics to help improve Blazium"
+flat = true
+
+[node name="AnonymousCheck" type="CheckBox" parent="Scroll/Sections"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_default_cursor_shape = 2
+text = "Keep my reports anonymous"
+flat = true
+
+[node name="HSep3" type="HSeparator" parent="Scroll/Sections"]
+layout_mode = 2
+
+[node name="LogsBtnRow" type="HBoxContainer" parent="Scroll/Sections"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LogsLabel" type="Label" parent="Scroll/Sections/LogsBtnRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.752941, 0.482353, 0.878431, 1)
+text = "Activity log (useful when asking for help)"
+
+[node name="CopyLogsBtn" type="Button" parent="Scroll/Sections/LogsBtnRow"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Copy the log to the clipboard"
+mouse_default_cursor_shape = 2
 text = "Copy"
 
-[node name="ClearLogsBtn" type="Button" parent="LogsBtnRow"]
+[node name="ClearLogsBtn" type="Button" parent="Scroll/Sections/LogsBtnRow"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_default_cursor_shape = 2
 text = "Clear"
 
-[node name="LogsEdit" type="TextEdit" parent="."]
+[node name="LogsEdit" type="TextEdit" parent="Scroll/Sections"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 100)
+custom_minimum_size = Vector2(0, 180)
 layout_mode = 2
 size_flags_vertical = 3
-placeholder_text = "Session logs from Hub and blazium-cli…"
+placeholder_text = "Nothing here yet. Messages from Hub and blazium-cli show up here."
 editable = false
 wrap_mode = 1
 
-[node name="UriHelp" type="Label" parent="."]
+[node name="UriHelp" type="Label" parent="Scroll/Sections"]
 visible = false
 custom_minimum_size = Vector2(200, 0)
 layout_mode = 2
@@ -136,10 +177,13 @@ autowrap_mode = 3
 [node name="SettingsStatus" type="Label" parent="."]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.75)
+clip_text = true
+text_overrun_behavior = 3
 
 [node name="CliFileDialog" type="FileDialog" parent="."]
 unique_name_in_owner = true
-title = "Open a File"
+title = "Find blazium-cli"
 ok_button_text = "Open"
 file_mode = 0
 access = 2
@@ -147,7 +191,7 @@ use_native_dialog = true
 
 [node name="InstallDirDialog" type="FileDialog" parent="."]
 unique_name_in_owner = true
-title = "Select editor install folder"
+title = "Choose where editors are installed"
 ok_button_text = "Select Current Folder"
 file_mode = 2
 access = 2

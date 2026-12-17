@@ -13,6 +13,8 @@ var data_collection_enabled: bool = false
 var data_collection_anonymous: bool = true
 var favorite_projects: Array[String] = []
 var declined_editor_versions: Array[String] = []
+## Folder new projects were last created in (Templates page / New Project).
+var last_project_parent: String = ""
 
 
 func _ready() -> void:
@@ -62,6 +64,7 @@ func load_settings() -> void:
 		for v: Variant in declined_raw:
 			declined_arr.append(str(v))
 	declined_editor_versions.assign(declined_arr)
+	last_project_parent = str(cfg.get_value("projects", "last_project_parent", "")).strip_edges()
 	if HubCli and not cli_path.is_empty():
 		HubCli.set_cli_path(cli_path)
 	_apply_data_collection()
@@ -77,6 +80,7 @@ func save_settings() -> void:
 	cfg.set_value("privacy", "data_collection_anonymous", data_collection_anonymous)
 	cfg.set_value("projects", "favorite_projects", PackedStringArray(favorite_projects))
 	cfg.set_value("updates", "declined_editor_versions", PackedStringArray(declined_editor_versions))
+	cfg.set_value("projects", "last_project_parent", last_project_parent)
 	cfg.save(CONFIG_PATH)
 
 
@@ -103,6 +107,14 @@ func set_favorite_project(path: String, favorite: bool) -> void:
 			favorite_projects.append(path)
 	else:
 		favorite_projects.erase(path)
+	save_settings()
+
+
+func set_last_project_parent(path: String) -> void:
+	var p := path.strip_edges()
+	if p.is_empty() or not p.is_absolute_path() or p == last_project_parent:
+		return
+	last_project_parent = p
 	save_settings()
 
 

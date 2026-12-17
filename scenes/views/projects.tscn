@@ -8,6 +8,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+theme_override_constants/separation = 8
 script = ExtResource("1")
 
 [node name="Header" type="HBoxContainer" parent="."]
@@ -23,12 +24,13 @@ text = "Projects"
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-placeholder_text = "Filter projects"
+placeholder_text = "Search your projects"
 clear_button_enabled = true
 
 [node name="NewProjectButton" type="Button" parent="Header"]
 unique_name_in_owner = true
 layout_mode = 2
+tooltip_text = "Create a new, empty project"
 mouse_default_cursor_shape = 2
 theme_type_variation = &"FilledButton"
 text = "New Project"
@@ -36,22 +38,70 @@ text = "New Project"
 [node name="AddProjectButton" type="Button" parent="Header"]
 unique_name_in_owner = true
 layout_mode = 2
+tooltip_text = "Add a project you already have on this computer (pick its project.godot or project.blazium file)"
 mouse_default_cursor_shape = 2
-theme_type_variation = &"FilledButton"
-text = "Add Project"
+text = "Import"
 
 [node name="ScanFolderButton" type="Button" parent="Header"]
 unique_name_in_owner = true
 layout_mode = 2
+tooltip_text = "Find every project inside a folder and add them all"
 mouse_default_cursor_shape = 2
-theme_type_variation = &"FilledButton"
 text = "Scan Folder"
 
-[node name="Control" type="Control" parent="."]
-custom_minimum_size = Vector2(0, 5)
+[node name="EmptyState" type="CenterContainer" parent="."]
+unique_name_in_owner = true
+visible = false
 layout_mode = 2
+size_flags_vertical = 3
+
+[node name="EmptyCol" type="VBoxContainer" parent="EmptyState"]
+custom_minimum_size = Vector2(460, 0)
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="EmptyTitle" type="Label" parent="EmptyState/EmptyCol"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"SmallHeaderLabel"
+text = "No projects yet"
+horizontal_alignment = 1
+
+[node name="EmptyBody" type="Label" parent="EmptyState/EmptyCol"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.65)
+text = "Start from a ready-made template, create an empty project, or import one you already have."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="EmptyButtons" type="HBoxContainer" parent="EmptyState/EmptyCol"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="EmptyTemplatesBtn" type="Button" parent="EmptyState/EmptyCol/EmptyButtons"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_type_variation = &"FilledButton"
+text = "Browse templates"
+
+[node name="EmptyNewBtn" type="Button" parent="EmptyState/EmptyCol/EmptyButtons"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_default_cursor_shape = 2
+text = "New empty project"
+
+[node name="EmptyImportBtn" type="Button" parent="EmptyState/EmptyCol/EmptyButtons"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_default_cursor_shape = 2
+text = "Import a project"
 
 [node name="ScrollContainer" type="ScrollContainer" parent="."]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 follow_focus = true
@@ -67,13 +117,13 @@ theme_override_constants/separation = 8
 [node name="ProjectsStatus" type="Label" parent="."]
 unique_name_in_owner = true
 layout_mode = 2
-autowrap_mode = 3
+theme_override_colors/font_color = Color(1, 1, 1, 0.75)
 clip_text = true
 text_overrun_behavior = 3
 
 [node name="ProjectFileDialog" type="FileDialog" parent="."]
 unique_name_in_owner = true
-title = "Open a File"
+title = "Import a project: choose its project file"
 ok_button_text = "Open"
 file_mode = 0
 access = 2
@@ -82,26 +132,31 @@ use_native_dialog = true
 
 [node name="NewProjectDialog" type="ConfirmationDialog" parent="."]
 unique_name_in_owner = true
-title = "Create new project"
-size = Vector2i(520, 210)
-ok_button_text = "Create"
+title = "New empty project"
+size = Vector2i(560, 330)
+ok_button_text = "Create project"
 dialog_hide_on_ok = false
 
 [node name="NewProjectForm" type="VBoxContainer" parent="NewProjectDialog"]
 offset_left = 8.0
 offset_top = 8.0
-offset_right = 512.0
-offset_bottom = 150.0
-theme_override_constants/separation = 8
+offset_right = 552.0
+offset_bottom = 270.0
+theme_override_constants/separation = 6
+
+[node name="NewNameLabel" type="Label" parent="NewProjectDialog/NewProjectForm"]
+layout_mode = 2
+text = "Project name"
 
 [node name="NewProjectNameEdit" type="LineEdit" parent="NewProjectDialog/NewProjectForm"]
 unique_name_in_owner = true
 layout_mode = 2
-placeholder_text = "Project name"
+placeholder_text = "My Game"
+max_length = 100
 
-[node name="StarterOption" type="OptionButton" parent="NewProjectDialog/NewProjectForm"]
-unique_name_in_owner = true
+[node name="NewPathLabel" type="Label" parent="NewProjectDialog/NewProjectForm"]
 layout_mode = 2
+text = "Create it inside this folder"
 
 [node name="NewProjectPathRow" type="HBoxContainer" parent="NewProjectDialog/NewProjectForm"]
 layout_mode = 2
@@ -111,16 +166,50 @@ theme_override_constants/separation = 8
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-placeholder_text = "Project folder"
+placeholder_text = "Choose a folder"
 
 [node name="BrowseNewProjectBtn" type="Button" parent="NewProjectDialog/NewProjectForm/NewProjectPathRow"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "Browse"
+mouse_default_cursor_shape = 2
+text = "Browse…"
+
+[node name="NewTargetLabel" type="Label" parent="NewProjectDialog/NewProjectForm"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.55)
+theme_override_font_sizes/font_size = 13
+autowrap_mode = 3
+
+[node name="NewProblemLabel" type="Label" parent="NewProjectDialog/NewProjectForm"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(200, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.760784, 0.505882, 1)
+autowrap_mode = 3
+
+[node name="TemplatesHintBtn" type="LinkButton" parent="NewProjectDialog/NewProjectForm"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 0
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.752941, 0.482353, 0.878431, 1)
+text = "Want a head start? Browse ready-made templates"
+underline = 1
+
+[node name="RemoveConfirmDialog" type="ConfirmationDialog" parent="."]
+unique_name_in_owner = true
+title = "Remove from list?"
+size = Vector2i(480, 160)
+ok_button_text = "Remove from list"
+cancel_button_text = "Keep it"
+dialog_autowrap = true
 
 [node name="NewProjectDirDialog" type="FileDialog" parent="."]
 unique_name_in_owner = true
-title = "Open a Directory"
+title = "Choose where to create the project"
 ok_button_text = "Select Current Folder"
 file_mode = 2
 access = 2
@@ -129,7 +218,7 @@ use_native_dialog = true
 [node name="ScanFileDialog" type="FileDialog" parent="."]
 unique_name_in_owner = true
 auto_translate_mode = 1
-title = "Open a Directory"
+title = "Scan a folder for projects"
 ok_button_text = "Select Current Folder"
 file_mode = 2
 access = 2

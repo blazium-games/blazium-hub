@@ -128,6 +128,10 @@ func article_bbcode_path(slug: String) -> String:
 	return "/articles/%s/content.bbcode" % slug.strip_edges()
 
 
+func starters_catalog_path() -> String:
+	return "/starters/starters.json"
+
+
 func article_meta_path(slug: String) -> String:
 	if not HubSanitize.is_valid_slug(slug):
 		return ""
@@ -171,3 +175,17 @@ func editors_for(channel: String, version: String) -> Variant:
 		_last_error = "invalid channel or version"
 		return null
 	return await fetch_json(path)
+
+
+## Project starter catalog (Templates page). Cache-busted so new starters show up promptly.
+func starters_catalog() -> Variant:
+	var text := await fetch_text(starters_catalog_path(), true)
+	if text.is_empty():
+		if _last_error.is_empty():
+			_last_error = "empty body from %s" % starters_catalog_path()
+		return null
+	var data: Variant = JSON.parse_string(text)
+	if data == null:
+		_last_error = "invalid JSON from %s" % starters_catalog_path()
+		return null
+	return data
