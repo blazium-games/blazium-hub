@@ -183,10 +183,27 @@ jobs:
 
       - name: Resolve blazium_4.8
         id: ref
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          SHA="$(git ls-remote https://github.com/blazium-games/blazium.git refs/heads/blazium_4.8 | awk '{print $1}')"
-          test -n "$SHA"
+          # Build from the newest published nightly, not the raw branch tip: nightlies
+          # have passed the engine's own CI, and the tip can be broken between them.
+          TIP="$(git ls-remote https://github.com/blazium-games/blazium.git refs/heads/blazium_4.8 | awk '{print $1}')"
+          test -n "$TIP"
+          NIGHTLY="$(python3 ci/resolve_nightly_engine.py --fallback ci/BLAZIUM_REF | sed -n 's/^ref=//p')"
+          SHA="$TIP"
+          if [ -n "$NIGHTLY" ]; then
+            STATUS="$(curl -fsSL \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/blazium-games/blazium/compare/${NIGHTLY}...blazium_4.8" \
+              | jq -r '.status // empty')" || STATUS=""
+            case "$STATUS" in
+              ahead|identical) SHA="$NIGHTLY" ;;
+              *) echo "nightly ${NIGHTLY} is not on blazium_4.8 (status=${STATUS:-missing}); building the branch tip" ;;
+            esac
+          fi
           echo "ref=blazium_4.8" >> "$GITHUB_OUTPUT"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           echo "blazium_4.8 ${SHA}"
@@ -295,7 +312,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: blazium-games/blazium
-          ref: blazium_4.8
+          ref: ${{ needs.resolve-engine.outputs.blazium_sha }}
           path: .ci/engine
           submodules: recursive
           fetch-depth: 1
