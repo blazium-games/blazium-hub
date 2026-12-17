@@ -853,8 +853,8 @@ jobs:
             curl -fsSL "https://cdn.blazium.app/nightly/${NV}/BlaziumEditor_v${NV}_windows.64bit.zip" -o .ci/out/nightly-editor.zip
             mkdir -p .ci/out/nightly-editor
             python -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" .ci/out/nightly-editor.zip .ci/out/nightly-editor
-            BIN="$(find .ci/out/nightly-editor -type f -name '*windows.64bit.console.exe' | head -n1)"
-            if [ -z "$BIN" ]; then BIN="$(find .ci/out/nightly-editor -type f -name '*.exe' | head -n1)"; fi
+            # The .console.exe is only a small launcher; use the real editor binary.
+            BIN="$(find .ci/out/nightly-editor -type f -name '*windows.64bit.exe' ! -name '*.console.exe' | head -n1)"
             test -n "$BIN"
             cp "$BIN" .ci/out/windows/editor.exe
             echo "Exporting with nightly ${NV} editor"
