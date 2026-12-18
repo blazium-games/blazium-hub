@@ -1513,12 +1513,18 @@ jobs:
               return 0
             fi
             cat > "addfiles-${os}-${arch}.yml" <<EOF
-          version: "${VER}"
-          type: "release"
-          title: "Blazium Hub ${VER}"
-          description: "Official Blazium Hub installer for ${os} ${arch}."
-          files:
-            - "${file}"
+          version: v1
+          spec: addfiles
+          asset:
+              type: release
+              version: "${VER}"
+              title: "Blazium Hub ${VER}"
+              description: "Official Blazium Hub installer for ${os} ${arch}."
+              channel: stable
+              os: ${os}
+              arch: ${arch}
+              files:
+                  - file: "${file}"
           EOF
             chauffeur addfiles --asset "addfiles-${os}-${arch}.yml" --os "$os" --arch "$arch" --channel stable
           }
