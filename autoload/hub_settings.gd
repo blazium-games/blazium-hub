@@ -15,6 +15,12 @@ var favorite_projects: Array[String] = []
 var declined_editor_versions: Array[String] = []
 ## Folder new projects were last created in (Templates page / New Project).
 var last_project_parent: String = ""
+## Sort mode for ProjectsView: "favorites", "last_opened", "name", "version".
+var projects_sort_mode: String = "favorites"
+## Map of project_path -> Array[String] tags.
+var project_tags: Dictionary = {}
+## Map of project_path -> {"rendering_driver": String, "extra_args": String}.
+var project_launch_options: Dictionary = {}
 
 
 func _ready() -> void:
@@ -65,6 +71,13 @@ func load_settings() -> void:
 			declined_arr.append(str(v))
 	declined_editor_versions.assign(declined_arr)
 	last_project_parent = str(cfg.get_value("projects", "last_project_parent", "")).strip_edges()
+	projects_sort_mode = str(cfg.get_value("projects", "projects_sort_mode", "favorites")).strip_edges()
+	if projects_sort_mode.is_empty():
+		projects_sort_mode = "favorites"
+	var tags_raw: Variant = cfg.get_value("projects", "project_tags", {})
+	project_tags = tags_raw.duplicate(true) if typeof(tags_raw) == TYPE_DICTIONARY else {}
+	var launch_raw: Variant = cfg.get_value("projects", "project_launch_options", {})
+	project_launch_options = launch_raw.duplicate(true) if typeof(launch_raw) == TYPE_DICTIONARY else {}
 	if HubCli and not cli_path.is_empty():
 		HubCli.set_cli_path(cli_path)
 	_apply_data_collection()
@@ -81,6 +94,9 @@ func save_settings() -> void:
 	cfg.set_value("projects", "favorite_projects", PackedStringArray(favorite_projects))
 	cfg.set_value("updates", "declined_editor_versions", PackedStringArray(declined_editor_versions))
 	cfg.set_value("projects", "last_project_parent", last_project_parent)
+	cfg.set_value("projects", "projects_sort_mode", projects_sort_mode)
+	cfg.set_value("projects", "project_tags", project_tags)
+	cfg.set_value("projects", "project_launch_options", project_launch_options)
 	cfg.save(CONFIG_PATH)
 
 
@@ -115,6 +131,70 @@ func set_last_project_parent(path: String) -> void:
 	if p.is_empty() or not p.is_absolute_path() or p == last_project_parent:
 		return
 	last_project_parent = p
+	save_settings()
+
+
+func set_projects_sort_mode(mode: String) -> void:
+	var m := mode.strip_edges().to_lower()
+	if not ["favorites", "last_opened", "name", "version"].has(m):
+		m = "favorites"
+	projects_sort_mode = m
+	save_settings()
+
+
+func get_project_tags(path: String) -> Array[String]:
+	var out: Array[String] = []
+	var raw: Variant = project_tags.get(path, [])
+	if typeof(raw) == TYPE_ARRAY or typeof(raw) == TYPE_PACKED_STRING_ARRAY:
+		for item in raw:
+			var t := str(item).strip_edges().to_lower()
+			if not t.is_empty() and not out.has(t):
+				out.append(t)
+	return out
+
+
+func set_project_tags(path: String, tags: Array) -> void:
+	var clean: Array[String] = []
+	for item in tags:
+		var t := str(item).strip_edges().to_lower()
+		if not t.is_empty() and t.length() <= 32 and not clean.has(t):
+			clean.append(t)
+	if clean.is_empty():
+		project_tags.erase(path)
+	else:
+		project_tags[path] = clean
+	save_settings()
+
+
+func all_project_tags() -> Array[String]:
+	var seen: Dictionary = {}
+	for k in project_tags.keys():
+		for t in get_project_tags(str(k)):
+			seen[t] = true
+	var out: Array[String] = []
+	for t in seen.keys():
+		out.append(str(t))
+	out.sort()
+	return out
+
+
+func get_project_launch_options(path: String) -> Dictionary:
+	var raw: Variant = project_launch_options.get(path, {})
+	if typeof(raw) == TYPE_DICTIONARY:
+		return {
+			"rendering_driver": str(raw.get("rendering_driver", "")).strip_edges(),
+			"extra_args": str(raw.get("extra_args", "")).strip_edges(),
+		}
+	return {"rendering_driver": "", "extra_args": ""}
+
+
+func set_project_launch_options(path: String, rendering_driver: String, extra_args: String) -> void:
+	var drv := rendering_driver.strip_edges()
+	var args := extra_args.strip_edges()
+	if drv.is_empty() and args.is_empty():
+		project_launch_options.erase(path)
+	else:
+		project_launch_options[path] = {"rendering_driver": drv, "extra_args": args}
 	save_settings()
 
 

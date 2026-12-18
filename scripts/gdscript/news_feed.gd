@@ -44,7 +44,7 @@ static func _finalize_item(cur: Dictionary) -> Dictionary:
 	return cur
 
 
-static func parse_rss(xml_text: String) -> Array:
+static func parse_rss(xml_text: String, default_source: String = "engine") -> Array:
 	var items: Array = []
 	if xml_text.strip_edges().is_empty():
 		return items
@@ -72,6 +72,7 @@ static func parse_rss(xml_text: String) -> Array:
 						"guid": "",
 						"cover": "",
 						"slug": "",
+						"source": default_source,
 					}
 				elif in_item and name == "enclosure":
 					var url := parser.get_named_attribute_value_safe("url")
@@ -99,11 +100,29 @@ static func parse_rss(xml_text: String) -> Array:
 				if end_name == "item":
 					var item := _finalize_item(cur)
 					if not item.is_empty() and items.size() < HubSanitize.MAX_RSS_ITEMS:
+						var low := (str(item.get("title", "")) + " " + str(item.get("description", ""))).to_lower()
+						if low.contains("jam") or low.contains("game jam"):
+							item["is_jam"] = true
 						items.append(item)
 					in_item = false
 					cur = {}
 				current_tag = ""
 	return items
+
+
+static func merge_feeds(engine_items: Array, games_items: Array) -> Array:
+	var merged: Array = []
+	var seen: Dictionary = {}
+	for src_list in [engine_items, games_items]:
+		for item in src_list:
+			if typeof(item) != TYPE_DICTIONARY:
+				continue
+			var key := str(item.get("guid", item.get("link", item.get("slug", ""))))
+			if key.is_empty() or seen.has(key):
+				continue
+			seen[key] = true
+			merged.append(item)
+	return merged
 
 
 static func read_cache() -> Array:

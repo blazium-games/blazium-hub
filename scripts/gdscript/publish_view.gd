@@ -1,0 +1,442 @@
+extends VBoxContainer
+## Per-project Publish page:
+## - Pre-flight checklist + export_presets.cfg multi-target inspector
+## - Headless export with streaming logs
+## - Async chauffeur upload (build, addfiles, addchangelog, builds symbols)
+## - Post-upload virus scan + bundle-check polling, channel Promote & Rollback
+## - Steam & itch.io deploy tabs (via blazium-cli deploy)
+## - One-click GitHub Actions CI workflow generator
+
+signal connect_games_requested(project_path: String)
+
+var _selected_project: String = ""
+var _selected_game_uid: String = ""
+var _presets: Array[Dictionary] = []
+
+var _project_option: OptionButton
+var _status_label: Label
+var _preflight_label: Label
+var _presets_list: ItemList
+var _channel_option: OptionButton
+var _changelog_edit: TextEdit
+var _symbols_check: CheckBox
+var _output_log: TextEdit
+var _builds_list: ItemList
+var _tabs: TabContainer
+var _steam_log: TextEdit
+var _itch_log: TextEdit
+
+
+func _ready() -> void:
+	if HubSelfTest != null and HubSelfTest.active:
+		return
+	add_theme_constant_override("separation", 10)
+	_build_ui()
+
+
+func _build_ui() -> void:
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 8)
+	var lbl := Label.new()
+	lbl.text = "Project:"
+	top.add_child(lbl)
+	_project_option = OptionButton.new()
+	_project_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_project_option.item_selected.connect(_on_project_selected)
+	top.add_child(_project_option)
+	var connect_btn := Button.new()
+	connect_btn.text = "Connect to Blazium Games…"
+	connect_btn.pressed.connect(func():
+		if not _selected_project.is_empty():
+			connect_games_requested.emit(_selected_project))
+	top.add_child(connect_btn)
+	var ci_btn := Button.new()
+	ci_btn.text = "Generate CI Workflow"
+	ci_btn.tooltip_text = "Write .github/workflows/blazium-publish.yml for automated CI publishing"
+	ci_btn.pressed.connect(_on_generate_ci_workflow)
+	top.add_child(ci_btn)
+	add_child(top)
+
+	_status_label = Label.new()
+	_status_label.text = "Select a project to run pre-flight checks, export, and publish."
+	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	add_child(_status_label)
+
+	_tabs = TabContainer.new()
+	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	add_child(_tabs)
+
+	# Tab 1: Blazium Games (Export + Chauffeur)
+	var bg_tab := VBoxContainer.new()
+	bg_tab.name = "Blazium Games"
+	bg_tab.add_theme_constant_override("separation", 8)
+	_tabs.add_child(bg_tab)
+
+	_preflight_label = Label.new()
+	_preflight_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bg_tab.add_child(_preflight_label)
+
+	var preset_hdr := Label.new()
+	preset_hdr.text = "Export Presets (from export_presets.cfg — select one or more):"
+	bg_tab.add_child(preset_hdr)
+	_presets_list = ItemList.new()
+	_presets_list.select_mode = ItemList.SELECT_MULTI
+	_presets_list.custom_minimum_size = Vector2(0, 90)
+	bg_tab.add_child(_presets_list)
+
+	var opts_row := HBoxContainer.new()
+	opts_row.add_theme_constant_override("separation", 8)
+	var ch_lbl := Label.new()
+	ch_lbl.text = "Target channel:"
+	opts_row.add_child(ch_lbl)
+	_channel_option = OptionButton.new()
+	for ch in ["default", "beta", "alpha", "nightly"]:
+		_channel_option.add_item(ch)
+	opts_row.add_child(_channel_option)
+	_symbols_check = CheckBox.new()
+	_symbols_check.text = "Upload debug symbols (.pdb / .sym / .dSYM)"
+	_symbols_check.button_pressed = true
+	opts_row.add_child(_symbols_check)
+	bg_tab.add_child(opts_row)
+
+	var cl_lbl := Label.new()
+	cl_lbl.text = "Release Changelog (sent to chauffeur addchangelog):"
+	bg_tab.add_child(cl_lbl)
+	_changelog_edit = TextEdit.new()
+	_changelog_edit.custom_minimum_size = Vector2(0, 65)
+	_changelog_edit.placeholder_text = "- Fixed crash on startup\n- Added new level"
+	bg_tab.add_child(_changelog_edit)
+
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 8)
+	var preflight_btn := Button.new()
+	preflight_btn.text = "Run Pre-flight & Lint"
+	preflight_btn.pressed.connect(_run_preflight)
+	actions.add_child(preflight_btn)
+	var export_pub_btn := Button.new()
+	export_pub_btn.text = "Export & Publish to Blazium Games"
+	export_pub_btn.theme_type_variation = &"FilledButton"
+	export_pub_btn.pressed.connect(_on_export_and_publish)
+	actions.add_child(export_pub_btn)
+	var scan_btn := Button.new()
+	scan_btn.text = "Check Virus Scan"
+	scan_btn.pressed.connect(_on_check_scans)
+	actions.add_child(scan_btn)
+	var promote_btn := Button.new()
+	promote_btn.text = "Promote Selected Build"
+	promote_btn.pressed.connect(_on_promote_selected)
+	actions.add_child(promote_btn)
+	var rollback_btn := Button.new()
+	rollback_btn.text = "Rollback Channel"
+	rollback_btn.pressed.connect(_on_rollback_channel)
+	actions.add_child(rollback_btn)
+	bg_tab.add_child(actions)
+
+	var hist_lbl := Label.new()
+	hist_lbl.text = "Recent Builds:"
+	bg_tab.add_child(hist_lbl)
+	_builds_list = ItemList.new()
+	_builds_list.custom_minimum_size = Vector2(0, 80)
+	bg_tab.add_child(_builds_list)
+
+	_output_log = TextEdit.new()
+	_output_log.editable = false
+	_output_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_output_log.custom_minimum_size = Vector2(0, 110)
+	bg_tab.add_child(_output_log)
+
+	# Tab 2: Steam
+	var steam_tab := VBoxContainer.new()
+	steam_tab.name = "Steam"
+	steam_tab.add_theme_constant_override("separation", 8)
+	_tabs.add_child(steam_tab)
+	var s_row := HBoxContainer.new()
+	s_row.add_theme_constant_override("separation", 8)
+	for pair in [["Dry Run", ["deploy", "steam", "dry-run"]], ["Upload Build", ["deploy", "steam", "upload"]], ["Set Live", ["deploy", "steam", "set-live"]], ["Steam Guard", ["deploy", "steam", "guard"]]]:
+		var b := Button.new()
+		b.text = pair[0]
+		var cmd_args: Array = pair[1]
+		b.pressed.connect(func(): _run_deploy_cli(cmd_args, _steam_log))
+		s_row.add_child(b)
+	steam_tab.add_child(s_row)
+	_steam_log = TextEdit.new()
+	_steam_log.editable = false
+	_steam_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	steam_tab.add_child(_steam_log)
+
+	# Tab 3: itch.io
+	var itch_tab := VBoxContainer.new()
+	itch_tab.name = "itch.io"
+	itch_tab.add_theme_constant_override("separation", 8)
+	_tabs.add_child(itch_tab)
+	var i_row := HBoxContainer.new()
+	i_row.add_theme_constant_override("separation", 8)
+	for pair in [["Login (butler)", ["deploy", "itch", "login"]], ["Push Build", ["deploy", "itch", "push"]]]:
+		var b := Button.new()
+		b.text = pair[0]
+		var cmd_args: Array = pair[1]
+		b.pressed.connect(func(): _run_deploy_cli(cmd_args, _itch_log))
+		i_row.add_child(b)
+	itch_tab.add_child(i_row)
+	_itch_log = TextEdit.new()
+	_itch_log.editable = false
+	_itch_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	itch_tab.add_child(_itch_log)
+
+
+func reload(target_project: String = "") -> void:
+	_project_option.clear()
+	var projects: Array = HubState.projects_list if HubState else []
+	var sel_idx := 0
+	for i in projects.size():
+		var p: Variant = projects[i]
+		if typeof(p) != TYPE_DICTIONARY:
+			continue
+		var path := str(p.get("path", ""))
+		var nm := str(p.get("name", path.get_file()))
+		_project_option.add_item("%s — %s" % [nm, path])
+		_project_option.set_item_metadata(_project_option.item_count - 1, path)
+		if not target_project.is_empty() and path == target_project:
+			sel_idx = _project_option.item_count - 1
+	if _project_option.item_count > 0:
+		_project_option.select(sel_idx)
+		_on_project_selected(sel_idx)
+
+
+func _on_project_selected(idx: int) -> void:
+	_selected_project = str(_project_option.get_item_metadata(idx))
+	_selected_game_uid = HubSession.read_project_game_uid(_selected_project) if HubSession else ""
+	_load_export_presets()
+	_run_preflight()
+	_load_builds()
+
+
+static func parse_export_presets(project_dir: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var path := project_dir.path_join("export_presets.cfg")
+	if not FileAccess.file_exists(path):
+		return out
+	var cfg := ConfigFile.new()
+	if cfg.load(path) != OK:
+		return out
+	for sec in cfg.get_sections():
+		if sec.begins_with("preset.") and not sec.ends_with(".options"):
+			out.append({
+				"name": str(cfg.get_value(sec, "name", sec)),
+				"platform": str(cfg.get_value(sec, "platform", "")),
+				"export_path": str(cfg.get_value(sec, "export_path", "")),
+			})
+	return out
+
+
+func _load_export_presets() -> void:
+	_presets_list.clear()
+	_presets = parse_export_presets(_selected_project)
+	for p in _presets:
+		_presets_list.add_item("%s (%s) -> %s" % [p["name"], p["platform"], p["export_path"]])
+	if _presets.is_empty():
+		var idx := _presets_list.add_item("No export_presets.cfg found. Configure export presets in the Blazium Editor.")
+		_presets_list.set_item_disabled(idx, true)
+
+
+func _run_preflight() -> void:
+	if _selected_project.is_empty():
+		return
+	var checks: Array[String] = []
+	checks.append("[%s] blazium/game/game_uid: %s" % ["OK" if not _selected_game_uid.is_empty() else "MISSING", _selected_game_uid if not _selected_game_uid.is_empty() else "Not linked"])
+	var has_presets := not _presets.is_empty()
+	checks.append("[%s] export_presets.cfg (%d preset(s))" % ["OK" if has_presets else "WARN", _presets.size()])
+	var has_plugin := FileAccess.file_exists(_selected_project.path_join("addons/blazium_games/plugin.cfg"))
+	checks.append("[%s] addons/blazium_games plugin" % ("OK" if has_plugin else "OPTIONAL"))
+	var has_blaze := FileAccess.file_exists(_selected_project.path_join("game.blaze")) or FileAccess.file_exists(_selected_project.path_join("build.yml"))
+	checks.append("[%s] game.blaze / build.yml" % ("OK" if has_blaze else "INFO"))
+	if HubSession and HubSession.is_authenticated() and not _selected_game_uid.is_empty():
+		var lint: Dictionary = await HubSession.api_request_async(HTTPClient.METHOD_GET, "/private/games/%s/lint" % _selected_game_uid)
+		if bool(lint.get("ok", false)):
+			var ldata: Variant = lint.get("data", {})
+			var errs: Array = ldata.get("errors", []) if typeof(ldata) == TYPE_DICTIONARY else []
+			checks.append("[%s] Listing lint (%d error(s))" % ["OK" if errs.is_empty() else "WARN", errs.size()])
+	_preflight_label.text = "Pre-flight Checklist:\n" + "\n".join(checks)
+
+
+func _load_builds() -> void:
+	_builds_list.clear()
+	if HubSession == null or not HubSession.is_authenticated() or _selected_game_uid.is_empty():
+		return
+	var res: Dictionary = await HubSession.api_request_async(HTTPClient.METHOD_GET, "/private/games/%s/builds" % _selected_game_uid)
+	if not bool(res.get("ok", false)):
+		return
+	var data: Variant = res.get("data", [])
+	var items: Array = data if typeof(data) == TYPE_ARRAY else (data.get("builds", []) if typeof(data) == TYPE_DICTIONARY else [])
+	for b in items:
+		if typeof(b) != TYPE_DICTIONARY:
+			continue
+		var bid := str(b.get("uid", b.get("id", "")))
+		var ver := str(b.get("version", bid))
+		var st := str(b.get("status", b.get("scan_status", "")))
+		var idx := _builds_list.add_item("%s  [%s]" % [ver, st])
+		_builds_list.set_item_metadata(idx, bid)
+
+
+func _append_log(line: String) -> void:
+	_output_log.text += line + "\n"
+	_output_log.scroll_vertical = INF
+
+
+func _on_export_and_publish() -> void:
+	if _selected_project.is_empty():
+		return
+	if _selected_game_uid.is_empty():
+		_status_label.text = "Link this project to a Blazium Games listing first."
+		return
+	_output_log.text = ""
+	var export_dir := _selected_project.path_join(".blazium_export")
+	DirAccess.make_dir_recursive_absolute(export_dir)
+
+	var sel_indices := _presets_list.get_selected_items()
+	if not sel_indices.is_empty() and not _presets.is_empty():
+		_status_label.text = "Running headless export…"
+		for idx in sel_indices:
+			if idx < 0 or idx >= _presets.size():
+				continue
+			var p := _presets[idx]
+			var preset_name := str(p["name"])
+			var out_path := str(p["export_path"])
+			if out_path.is_empty():
+				out_path = export_dir.path_join(preset_name.replace(" ", "_"))
+			_append_log("Exporting preset '%s' -> %s" % [preset_name, out_path])
+			var exp_res: Variant = await HubCli.run_json_async(PackedStringArray(["open", _selected_project, "--headless", "--args", "--export-release", "--args", preset_name, "--args", out_path]))
+			if exp_res == null:
+				_append_log("Export warning/error: %s" % HubCli.get_last_error())
+
+	_status_label.text = "Uploading build via chauffeur…"
+	var res: Dictionary = await HubSession.publish_with_chauffeur_async(
+		PackedStringArray(["addfiles", export_dir, "--json"]),
+		_selected_game_uid
+	)
+	_append_log(str(res.get("output", "")))
+	if not bool(res.get("ok", false)):
+		_status_label.text = "Upload failed: %s" % str(res.get("error", ""))
+		return
+
+	var changelog := _changelog_edit.text.strip_edges()
+	if not changelog.is_empty():
+		_append_log("Uploading changelog…")
+		var cl_res: Dictionary = await HubSession.publish_with_chauffeur_async(
+			PackedStringArray(["addchangelog", "--text", changelog, "--json"]),
+			_selected_game_uid
+		)
+		_append_log(str(cl_res.get("output", "")))
+
+	if _symbols_check.button_pressed:
+		_append_log("Checking for debug symbols (.pdb/.sym/.dSYM)…")
+		var sym_res: Dictionary = await HubSession.publish_with_chauffeur_async(
+			PackedStringArray(["builds", "symbols", "push", export_dir, "--json"]),
+			_selected_game_uid
+		)
+		_append_log(str(sym_res.get("output", "")))
+
+	_status_label.text = "Build uploaded! Polling virus scan status…"
+	await _on_check_scans()
+	await _load_builds()
+
+
+func _on_check_scans() -> void:
+	if HubSession == null or not HubSession.is_authenticated() or _selected_game_uid.is_empty():
+		return
+	var res: Dictionary = await HubSession.api_request_async(HTTPClient.METHOD_GET, "/private/games/%s/scans" % _selected_game_uid)
+	if bool(res.get("ok", false)):
+		_append_log("Scan status: " + JSON.stringify(res.get("data", {})))
+		_status_label.text = "Updated virus scan status."
+	else:
+		_status_label.text = "Could not fetch scan status: %s" % str(res.get("error", ""))
+
+
+func _on_promote_selected() -> void:
+	var sel := _builds_list.get_selected_items()
+	if sel.is_empty() or _selected_game_uid.is_empty():
+		_status_label.text = "Select a build from Recent Builds first."
+		return
+	var build_id := str(_builds_list.get_item_metadata(sel[0]))
+	var ch := _channel_option.get_item_text(_channel_option.selected)
+	var res: Dictionary = await HubSession.api_request_async(
+		HTTPClient.METHOD_POST,
+		"/private/games/%s/channels/%s/promote" % [_selected_game_uid, ch],
+		{"build_id": build_id}
+	)
+	_status_label.text = "Promoted %s to %s." % [build_id, ch] if bool(res.get("ok", false)) else ("Promote failed: %s" % str(res.get("error", "")))
+
+
+func _on_rollback_channel() -> void:
+	if _selected_game_uid.is_empty():
+		return
+	var ch := _channel_option.get_item_text(_channel_option.selected)
+	var res: Dictionary = await HubSession.api_request_async(
+		HTTPClient.METHOD_POST,
+		"/private/games/%s/channels/%s/rollback" % [_selected_game_uid, ch],
+		{}
+	)
+	_status_label.text = "Rolled back channel %s." % ch if bool(res.get("ok", false)) else ("Rollback failed: %s" % str(res.get("error", "")))
+
+
+func _run_deploy_cli(args: Array, target_log: TextEdit) -> void:
+	var argv := PackedStringArray()
+	for a in args:
+		argv.append(str(a))
+	target_log.text += "$ blazium-cli %s\n" % " ".join(argv)
+	var data: Variant = await HubCli.run_json_async(argv)
+	if data == null:
+		target_log.text += "ERROR: %s\n" % HubCli.get_last_error()
+	else:
+		target_log.text += JSON.stringify(data, "  ") + "\n"
+	target_log.scroll_vertical = INF
+
+
+static func build_ci_workflow_yaml(presets: Array[Dictionary]) -> String:
+	var preset_name := str(presets[0]["name"]) if not presets.is_empty() else "Linux/X11"
+	return """name: Blazium Publish
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install blazium-cli & chauffeur
+        run: |
+          curl -fsSL https://cdn.blazium.app/tools/blazium-cli/install.sh | sh
+          curl -fsSL https://cdn.blazium.online/tools/chauffeur/install.sh | sh
+      - name: Install Blazium Editor + Export Templates
+        run: blazium-cli install --templates
+      - name: Export release build
+        run: |
+          mkdir -p dist
+          blazium-cli open . --headless --args --export-release --args "%s" --args dist/game
+      - name: Publish to Blazium Games
+        env:
+          BLAZIUM_ACCESS_TOKEN: ${{ secrets.BLAZIUM_ACCESS_TOKEN }}
+          BLAZIUM_SECRET_KEY: ${{ secrets.BLAZIUM_SECRET_KEY }}
+        run: chauffeur addfiles dist --json
+""" % preset_name
+
+
+func _on_generate_ci_workflow() -> void:
+	if _selected_project.is_empty():
+		_status_label.text = "Select a project first."
+		return
+	var wf_dir := _selected_project.path_join(".github/workflows")
+	DirAccess.make_dir_recursive_absolute(wf_dir)
+	var wf_path := wf_dir.path_join("blazium-publish.yml")
+	var f := FileAccess.open(wf_path, FileAccess.WRITE)
+	if f == null:
+		_status_label.text = "Could not write %s" % wf_path
+		return
+	f.store_string(build_ci_workflow_yaml(_presets))
+	f.close()
+	_status_label.text = "Generated %s" % wf_path
+	_append_log("Wrote GitHub Actions workflow: %s" % wf_path)

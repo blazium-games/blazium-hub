@@ -15,10 +15,14 @@ const NEWS_PANEL_SCENE: PackedScene = preload("res://scenes/views/news_panel.tsc
 @onready var article_body: RichTextLabel = %ArticleBody
 @onready var status: Label = %NewsStatus
 
+const GAMES_RSS_URL := "https://cdn.blazium.online/articles/rss.xml"
+
 var _items: Array = []
 var _loading: bool = false
 var _opening: bool = false
 var _article_textures: Array[Texture2D] = []
+var _active_filter: String = "all" # all | engine | games | jams
+var _filter_buttons: Dictionary = {}
 
 
 func _ready() -> void:
@@ -32,7 +36,44 @@ func _ready() -> void:
 	article_hosts.fit_content = true
 	article_hosts.scroll_active = false
 	article_hosts.meta_clicked.connect(_on_meta_clicked)
+	_setup_filter_bar()
 	_show_list()
+
+
+func _setup_filter_bar() -> void:
+	var bar_parent := refresh_btn.get_parent()
+	if bar_parent == null:
+		return
+	for pair in [["all", "All"], ["engine", "Engine"], ["games", "Blazium Games"], ["jams", "Jams"]]:
+		var btn := Button.new()
+		btn.text = pair[1]
+		btn.toggle_mode = true
+		btn.button_pressed = (pair[0] == "all")
+		var fkey: String = pair[0]
+		btn.pressed.connect(func(): _set_filter(fkey))
+		_filter_buttons[fkey] = btn
+		bar_parent.add_child(btn)
+
+
+func _set_filter(key: String) -> void:
+	_active_filter = key
+	for k in _filter_buttons.keys():
+		(_filter_buttons[k] as Button).set_pressed_no_signal(k == key)
+	_populate_list()
+
+
+func _fetch_games_rss() -> String:
+	var req := HTTPRequest.new()
+	req.timeout = 10.0
+	add_child(req)
+	if req.request(GAMES_RSS_URL) != OK:
+		req.queue_free()
+		return ""
+	var res: Array = await req.request_completed
+	req.queue_free()
+	if int(res[0]) == HTTPRequest.RESULT_SUCCESS and int(res[1]) == 200:
+		return (res[3] as PackedByteArray).get_string_from_utf8()
+	return ""
 
 
 func reload() -> void:
@@ -92,9 +133,12 @@ func _on_refresh() -> void:
 	_loading = true
 	_set_status("Loading news…")
 	var xml := await CdnClient.fetch_text(CdnClient.articles_rss_path(), true)
+	var games_xml := await _fetch_games_rss()
 	var from_cache := false
-	var items: Array = []
-	if xml.is_empty():
+	var engine_items: Array = NewsFeed.parse_rss(xml, "engine") if not xml.is_empty() else []
+	var games_items: Array = NewsFeed.parse_rss(games_xml, "games") if not games_xml.is_empty() else []
+	var items: Array = NewsFeed.merge_feeds(engine_items, games_items)
+	if items.is_empty():
 		items = NewsFeed.read_cache()
 		from_cache = not items.is_empty()
 		if items.is_empty():
@@ -102,16 +146,7 @@ func _on_refresh() -> void:
 			_loading = false
 			return
 	else:
-		items = NewsFeed.parse_rss(xml)
-		if items.is_empty():
-			items = NewsFeed.read_cache()
-			from_cache = not items.is_empty()
-			if items.is_empty():
-				_set_status("No news yet. Check back soon.")
-				_loading = false
-				return
-		else:
-			NewsFeed.write_cache(items)
+		NewsFeed.write_cache(items)
 
 	_items = items
 	_populate_list()
@@ -127,11 +162,20 @@ func _populate_list() -> void:
 		news_list.remove_child(child)
 		child.free()
 	for item in _items:
+		var src := str(item.get("source", "engine"))
+		var is_jam := bool(item.get("is_jam", false))
+		if _active_filter == "engine" and src != "engine":
+			continue
+		if _active_filter == "games" and src != "games":
+			continue
+		if _active_filter == "jams" and not is_jam:
+			continue
 		var title := str(item.get("title", "Untitled"))
 		var date: String = NewsFeed.format_pub_date(str(item.get("pubDate", "")))
 		if not date.is_empty():
 			var arr: PackedStringArray = date.split(" ")
-			date = "%s %s %s" % [arr[1], arr[2], arr[3]]
+			if arr.size() >= 4:
+				date = "%s %s %s" % [arr[1], arr[2], arr[3]]
 		var desc := str(item.get("description", "")).strip_edges()
 		var news_panel: NewsPanel = NEWS_PANEL_SCENE.instantiate()
 		news_panel.header = title
