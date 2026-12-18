@@ -1484,8 +1484,7 @@ jobs:
       - name: Install chauffeur
         run: |
           set -euo pipefail
-          curl -fsSL https://cdn.blazium.online/cli/linux-amd64/chauffeur -o /usr/local/bin/chauffeur
-          chmod +x /usr/local/bin/chauffeur
+          npm install -g @blazium-games/cli
           chauffeur --version
 
       - name: Download all Hub installers
