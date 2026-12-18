@@ -23,6 +23,25 @@ var _installed_keys: Dictionary = {}
 var _busy := false
 var _latest_version := ""
 var _pending_uninstall: Dictionary = {}
+var _pending_install_version := ""
+var _pending_install_channel := ""
+
+var _add_local_btn: Button = null
+var _modify_components_btn: Button = null
+var _repair_btn: Button = null
+var _local_build_dialog: FileDialog = null
+var _local_meta_dialog: ConfirmationDialog = null
+var _local_path_pending: String = ""
+var _local_version_edit: LineEdit = null
+var _local_mono_check: CheckBox = null
+var _components_dialog: ConfirmationDialog = null
+var _comp_templates_check: CheckBox = null
+var _comp_toolchain_check: CheckBox = null
+var _comp_crash_check: CheckBox = null
+var _comp_mono_check: CheckBox = null
+var _comp_is_modify: bool = false
+var _doctor_dialog: ConfirmationDialog = null
+var _doctor_text: TextEdit = null
 
 
 func _ready() -> void:
@@ -44,11 +63,90 @@ func _ready() -> void:
 	available_list.item_selected.connect(func(_i: int): _update_buttons())
 	available_list.item_activated.connect(func(_i: int): _on_install())
 	channel_option.item_selected.connect(func(_i): _load_available())
+	_setup_extra_controls()
 	if HubLog:
 		HubLog.log_changed.connect(_refresh_console)
 	reload_installed()
 	_refresh_console()
 	call_deferred("_load_available")
+
+
+func _setup_extra_controls() -> void:
+	var btn_parent := refresh_btn.get_parent()
+	if btn_parent != null:
+		_add_local_btn = Button.new()
+		_add_local_btn.text = "Add Local Build…"
+		_add_local_btn.tooltip_text = "Register an existing Blazium editor binary on disk"
+		_add_local_btn.pressed.connect(_on_add_local_build)
+		btn_parent.add_child(_add_local_btn)
+
+		_modify_components_btn = Button.new()
+		_modify_components_btn.text = "Modify Components…"
+		_modify_components_btn.tooltip_text = "Install export templates, toolchain, or crash reporter for the selected editor"
+		_modify_components_btn.pressed.connect(_on_modify_components)
+		btn_parent.add_child(_modify_components_btn)
+
+		_repair_btn = Button.new()
+		_repair_btn.text = "Health Check / Repair"
+		_repair_btn.tooltip_text = "Run blazium-cli doctor to inspect and repair local setup"
+		_repair_btn.pressed.connect(_on_run_doctor)
+		btn_parent.add_child(_repair_btn)
+
+	_local_build_dialog = FileDialog.new()
+	_local_build_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	_local_build_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_local_build_dialog.title = "Select Local Blazium Editor Executable"
+	_local_build_dialog.file_selected.connect(_on_local_file_selected)
+	add_child(_local_build_dialog)
+
+	_local_meta_dialog = ConfirmationDialog.new()
+	_local_meta_dialog.title = "Register Local Blazium Build"
+	var lm_vb := VBoxContainer.new()
+	var ver_lbl := Label.new()
+	ver_lbl.text = "Version label (optional, auto-detected if blank):"
+	lm_vb.add_child(ver_lbl)
+	_local_version_edit = LineEdit.new()
+	_local_version_edit.placeholder_text = "0.6.927"
+	lm_vb.add_child(_local_version_edit)
+	_local_mono_check = CheckBox.new()
+	_local_mono_check.text = "Mono / C# (.NET) build"
+	lm_vb.add_child(_local_mono_check)
+	_local_meta_dialog.add_child(lm_vb)
+	_local_meta_dialog.confirmed.connect(_on_local_build_confirmed)
+	add_child(_local_meta_dialog)
+
+	_components_dialog = ConfirmationDialog.new()
+	_components_dialog.title = "Install Components"
+	_components_dialog.ok_button_text = "Install"
+	var c_vb := VBoxContainer.new()
+	_comp_templates_check = CheckBox.new()
+	_comp_templates_check.text = "Export Templates (.tpz) — required for exporting builds"
+	_comp_templates_check.button_pressed = true
+	c_vb.add_child(_comp_templates_check)
+	_comp_toolchain_check = CheckBox.new()
+	_comp_toolchain_check.text = "Retro & Platform Toolchain (blazium-toolchain: PS1, PS2, N64, DVD, Steam)"
+	c_vb.add_child(_comp_toolchain_check)
+	_comp_crash_check = CheckBox.new()
+	_comp_crash_check.text = "Crash Reporter Sidecar (blazium_crash_reporter)"
+	_comp_crash_check.button_pressed = true
+	c_vb.add_child(_comp_crash_check)
+	_comp_mono_check = CheckBox.new()
+	_comp_mono_check.text = "Mono / C# (.NET) editor variant"
+	c_vb.add_child(_comp_mono_check)
+	_components_dialog.add_child(c_vb)
+	_components_dialog.confirmed.connect(_on_components_confirmed)
+	add_child(_components_dialog)
+
+	_doctor_dialog = ConfirmationDialog.new()
+	_doctor_dialog.title = "Blazium Health Check (doctor)"
+	_doctor_dialog.ok_button_text = "Auto-Repair (--fix)"
+	_doctor_dialog.cancel_button_text = "Close"
+	_doctor_text = TextEdit.new()
+	_doctor_text.editable = false
+	_doctor_text.custom_minimum_size = Vector2(560, 280)
+	_doctor_dialog.add_child(_doctor_text)
+	_doctor_dialog.confirmed.connect(_on_doctor_fix_confirmed)
+	add_child(_doctor_dialog)
 
 
 func _selected_channel() -> String:
@@ -98,25 +196,36 @@ func _on_clear_console():
 	_refresh_console()
 
 
-static func installed_item_label(version: String, channel: String) -> String:
-	return "Blazium %s  ·  %s" % [version, HubText.channel_label(channel)]
+static func installed_item_label(version: String, channel: String, badges: Array[String] = []) -> String:
+	var base := "Blazium %s  ·  %s" % [version, HubText.channel_label(channel)]
+	if not badges.is_empty():
+		base += "  [%s]" % ", ".join(badges)
+	return base
 
 
 func reload_installed() -> void:
 	installed_list.clear()
 	_installed_keys.clear()
+	var has_sidecar := HubCli != null and not HubCli.sidecar_path().is_empty()
 	for e in HubState.installed_editors:
 		var version := str(e)
 		var channel := "release"
 		var path := ""
+		var badges: Array[String] = []
 		if typeof(e) == TYPE_DICTIONARY:
 			version = str(e.get("version", e.get("Version", "")))
 			channel = str(e.get("channel", e.get("Channel", "release"))).strip_edges()
 			if channel.is_empty():
 				channel = "release"
 			path = str(e.get("path", e.get("Path", "")))
-		var idx := installed_list.add_item(installed_item_label(version, channel))
-		installed_list.set_item_metadata(idx, {"version": version, "channel": channel})
+			if bool(e.get("mono", false)):
+				badges.append(".NET")
+			if bool(e.get("templates_installed", false)):
+				badges.append("Templates")
+		if has_sidecar:
+			badges.append("CrashReporter")
+		var idx := installed_list.add_item(installed_item_label(version, channel, badges))
+		installed_list.set_item_metadata(idx, {"version": version, "channel": channel, "path": path})
 		installed_list.set_item_tooltip(idx, path if not path.is_empty() else version)
 		_installed_keys["%s|%s" % [channel, version]] = true
 	if installed_list.item_count == 0:
@@ -230,6 +339,12 @@ func _on_refresh() -> void:
 func _set_action_busy(busy: bool) -> void:
 	_busy = busy
 	refresh_btn.disabled = busy
+	if _add_local_btn:
+		_add_local_btn.disabled = busy
+	if _modify_components_btn:
+		_modify_components_btn.disabled = busy
+	if _repair_btn:
+		_repair_btn.disabled = busy
 	_update_buttons()
 
 
@@ -245,16 +360,145 @@ func _on_install() -> void:
 	if not HubSanitize.is_valid_channel(channel) or not HubSanitize.is_valid_version(version):
 		_set_status("That version name looks wrong, so it was skipped.")
 		return
-	_set_status("Installing Blazium %s (%s)… this can take a few minutes." % [version, HubText.channel_label(channel)])
+	_pending_install_version = version
+	_pending_install_channel = channel
+	_comp_is_modify = false
+	_comp_mono_check.visible = true
+	_components_dialog.title = "Install Blazium %s — Optional Components" % version
+	_components_dialog.popup_centered()
+
+
+func _on_modify_components() -> void:
+	if _busy:
+		return
+	var sels := installed_list.get_selected_items()
+	if sels.is_empty() or installed_list.get_item_metadata(sels[0]) == null:
+		status.text = "Pick an installed editor first to modify its components."
+		return
+	var meta: Dictionary = installed_list.get_item_metadata(sels[0])
+	_pending_install_version = str(meta.get("version", ""))
+	_pending_install_channel = str(meta.get("channel", "release"))
+	_comp_is_modify = true
+	_comp_mono_check.visible = false
+	_components_dialog.title = "Modify Components for Blazium %s" % _pending_install_version
+	_components_dialog.popup_centered()
+
+
+func _on_components_confirmed() -> void:
+	var version := _pending_install_version
+	var channel := _pending_install_channel
+	var want_tpl := _comp_templates_check.button_pressed
+	var want_toolchain := _comp_toolchain_check.button_pressed
+	var want_crash := _comp_crash_check.button_pressed
+	var want_mono := _comp_mono_check.button_pressed and not _comp_is_modify
+	_pending_install_version = ""
+	if version.is_empty():
+		return
 	_set_action_busy(true)
-	var data: Variant = await HubCli.install_async(version, channel)
+	if not _comp_is_modify:
+		_set_status("Installing Blazium %s (%s)… this can take a few minutes." % [version, HubText.channel_label(channel)])
+		var data: Variant = await HubCli.install_async_with_options(version, channel, want_tpl, want_mono)
+		if data == null:
+			_set_action_busy(false)
+			status.text = HubText.friendly_error(HubCli.get_last_error())
+			return
+	elif want_tpl:
+		_set_status("Downloading export templates for Blazium %s…" % version)
+		await HubCli.run_json_async(PackedStringArray(["templates", "download", version, "--tpz"]))
+	if want_toolchain:
+		_set_status("Installing Blazium Toolchain (PS1, PS2, N64, DVD, Steam)…")
+		await HubCli.update_apply_product_async("toolchain")
+	if want_crash:
+		_set_status("Installing Crash Reporter sidecar…")
+		await HubCli.update_apply_product_async("crash_reporter")
+	_set_action_busy(false)
+	_set_status("Blazium %s and selected components are ready." % version)
+	HubState.refresh_editors()
+	reload_installed()
+
+
+func _on_add_local_build() -> void:
+	if _busy:
+		return
+	_local_build_dialog.popup_centered_ratio(0.6)
+
+
+func _on_local_file_selected(path: String) -> void:
+	_local_path_pending = path
+	_local_version_edit.text = ""
+	_local_mono_check.button_pressed = path.to_lower().contains("mono")
+	_local_meta_dialog.popup_centered()
+
+
+func _on_local_build_confirmed() -> void:
+	var path := _local_path_pending
+	_local_path_pending = ""
+	if path.is_empty():
+		return
+	var ver := _local_version_edit.text.strip_edges()
+	var mono := _local_mono_check.button_pressed
+	_set_status("Registering local build %s…" % path.get_file())
+	_set_action_busy(true)
+	var data: Variant = await HubCli.editors_add_async(path, ver, mono)
 	_set_action_busy(false)
 	if data == null:
 		status.text = HubText.friendly_error(HubCli.get_last_error())
 		return
-	_set_status("Blazium %s is installed and ready to use." % version)
+	_set_status("Registered local Blazium build.")
 	HubState.refresh_editors()
 	reload_installed()
+
+
+func _format_doctor_report(data: Variant) -> String:
+	if typeof(data) != TYPE_DICTIONARY:
+		return "Health check returned no structured data."
+	var lines: Array[String] = []
+	lines.append("Overall OK: %s" % str(data.get("ok", false)))
+	if bool(data.get("fix_applied", false)):
+		lines.append("Auto-repair applied.")
+	lines.append("")
+	var checks: Array = data.get("checks", [])
+	for c in checks:
+		if typeof(c) != TYPE_DICTIONARY:
+			continue
+		var st := str(c.get("status", "")).to_upper()
+		var nm := str(c.get("name", ""))
+		var dt := str(c.get("detail", ""))
+		var hint := str(c.get("fix_hint", ""))
+		var fx := " [FIXED]" if bool(c.get("fixed", false)) else ""
+		lines.append("[%s]%s %s: %s" % [st, fx, nm, dt])
+		if not hint.is_empty():
+			lines.append("    Hint: %s" % hint)
+	return "\n".join(lines)
+
+
+func _on_run_doctor() -> void:
+	if _busy:
+		return
+	_set_status("Running Blazium health check (doctor)…")
+	_set_action_busy(true)
+	var data: Variant = await HubCli.doctor_async(false)
+	_set_action_busy(false)
+	if data == null:
+		data = HubCli.get_last_json()
+	_doctor_text.text = _format_doctor_report(data)
+	_doctor_dialog.popup_centered()
+	_set_status("Health check complete.")
+
+
+func _on_doctor_fix_confirmed() -> void:
+	_set_status("Running auto-repair (doctor --fix)…")
+	_set_action_busy(true)
+	var data: Variant = await HubCli.doctor_async(true)
+	_set_action_busy(false)
+	if data == null:
+		data = HubCli.get_last_json()
+	_doctor_text.text = _format_doctor_report(data)
+	_doctor_dialog.popup_centered()
+	HubState.refresh_editors()
+	HubState.refresh_projects()
+	reload_installed()
+	_set_status("Auto-repair complete.")
 
 
 func _on_uninstall() -> void:

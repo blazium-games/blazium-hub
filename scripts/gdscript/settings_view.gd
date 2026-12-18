@@ -20,6 +20,14 @@ const HubText := preload("res://scripts/gdscript/hub_text.gd")
 @onready var clear_logs_btn: Button = %ClearLogsBtn
 
 
+signal report_bug_requested()
+
+var _about_label: Label = null
+var _account_label: Label = null
+var _account_sign_in_btn: Button = null
+var _account_sign_out_btn: Button = null
+
+
 func _ready() -> void:
 	cli_path_edit.text = HubSettings.get_cli_path()
 	close_tray_check.button_pressed = HubSettings.close_to_tray
@@ -48,8 +56,143 @@ func _ready() -> void:
 		HubUpdates.status_changed.connect(_on_update_status)
 	if HubLog:
 		HubLog.log_changed.connect(_refresh_logs)
+	_build_extra_sections()
 	_load_install_path()
 	_refresh_logs()
+	_refresh_about_and_account()
+
+
+func _build_extra_sections() -> void:
+	var sections := get_node_or_null("Scroll/Sections")
+	if sections == null:
+		return
+
+	# Blazium Games Account section
+	var acc_sep := HSeparator.new()
+	sections.add_child(acc_sep)
+	var acc_hdr := Label.new()
+	acc_hdr.text = "Blazium Games Account (Optional)"
+	acc_hdr.theme_type_variation = &"SmallHeaderLabel"
+	sections.add_child(acc_hdr)
+	_account_label = Label.new()
+	_account_label.text = "Not signed in. Sign in to publish games, view crash reports, and access the Developer Dashboard."
+	_account_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sections.add_child(_account_label)
+	var acc_row := HBoxContainer.new()
+	acc_row.add_theme_constant_override("separation", 8)
+	_account_sign_in_btn = Button.new()
+	_account_sign_in_btn.text = "Sign In to Blazium Games"
+	_account_sign_in_btn.pressed.connect(_on_account_sign_in)
+	acc_row.add_child(_account_sign_in_btn)
+	_account_sign_out_btn = Button.new()
+	_account_sign_out_btn.text = "Sign Out"
+	_account_sign_out_btn.visible = false
+	_account_sign_out_btn.pressed.connect(_on_account_sign_out)
+	acc_row.add_child(_account_sign_out_btn)
+	sections.add_child(acc_row)
+
+	# Diagnostics, Repair & Bug Report section
+	var diag_sep := HSeparator.new()
+	sections.add_child(diag_sep)
+	var diag_hdr := Label.new()
+	diag_hdr.text = "Diagnostics, Repair & Component Versions"
+	diag_hdr.theme_type_variation = &"SmallHeaderLabel"
+	sections.add_child(diag_hdr)
+	_about_label = Label.new()
+	_about_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sections.add_child(_about_label)
+	var diag_row := HBoxContainer.new()
+	diag_row.add_theme_constant_override("separation", 8)
+	var repair_btn := Button.new()
+	repair_btn.text = "Run Health Check & Auto-Repair"
+	repair_btn.pressed.connect(_on_run_repair)
+	diag_row.add_child(repair_btn)
+	var open_logs_btn := Button.new()
+	open_logs_btn.text = "Open Hub Data Folder"
+	open_logs_btn.pressed.connect(func(): OS.shell_show_in_file_manager(OS.get_user_data_dir()))
+	diag_row.add_child(open_logs_btn)
+	var diag_copy_btn := Button.new()
+	diag_copy_btn.text = "Copy Redacted Diagnostics"
+	diag_copy_btn.pressed.connect(_on_copy_diagnostics)
+	diag_row.add_child(diag_copy_btn)
+	var bug_btn := Button.new()
+	bug_btn.text = "Report a Bug…"
+	bug_btn.pressed.connect(func(): report_bug_requested.emit())
+	diag_row.add_child(bug_btn)
+	sections.add_child(diag_row)
+
+	var sess := get_node_or_null("/root/HubSession")
+	if sess != null:
+		if sess.has_signal("authenticated"):
+			sess.authenticated.connect(func(_p): _refresh_about_and_account())
+		if sess.has_signal("signed_out"):
+			sess.signed_out.connect(func(): _refresh_about_and_account())
+		if sess.has_signal("login_state_changed"):
+			sess.login_state_changed.connect(func(_s, _e): _refresh_about_and_account())
+
+
+func _refresh_about_and_account() -> void:
+	if _about_label != null:
+		var hub_ver := str(ProjectSettings.get_setting("application/config/version", "dev"))
+		var cli_bin := HubCli.resolve_cli() if HubCli else ""
+		var sidecar := HubCli.sidecar_path() if HubCli else ""
+		var lines: Array[String] = [
+			"Hub Version: %s  |  OS: %s" % [hub_ver, OS.get_name()],
+			"blazium-cli: %s" % (cli_bin if not cli_bin.is_empty() else "not found"),
+			"crash_reporter sidecar: %s" % (sidecar if not sidecar.is_empty() else "not installed"),
+		]
+		_about_label.text = "\n".join(lines)
+	var sess := get_node_or_null("/root/HubSession")
+	if _account_label != null and sess != null:
+		if sess.is_authenticated():
+			var disp := str(sess.profile.get("display_name", sess.profile.get("username", "Signed-in Developer")))
+			_account_label.text = "Signed in as %s%s" % [disp, " (Offline mode)" if bool(sess.get("offline_mode")) else ""]
+			_account_sign_in_btn.text = "Switch Account"
+			_account_sign_out_btn.visible = true
+		else:
+			_account_label.text = "Not signed in. Local engine & project workflows work without an account."
+			_account_sign_in_btn.text = "Sign In to Blazium Games"
+			_account_sign_out_btn.visible = false
+
+
+func _on_account_sign_in() -> void:
+	var sess := get_node_or_null("/root/HubSession")
+	if sess != null and sess.has_method("start_login"):
+		status.text = "Opening Blazium Games sign-in in your browser…"
+		sess.start_login()
+
+
+func _on_account_sign_out() -> void:
+	var sess := get_node_or_null("/root/HubSession")
+	if sess != null and sess.has_method("clear_session"):
+		sess.clear_session()
+		status.text = "Signed out of Blazium Games."
+
+
+func _on_run_repair() -> void:
+	status.text = "Running blazium-cli doctor --fix…"
+	var res: Variant = await HubCli.doctor_async(true)
+	if res == null:
+		res = HubCli.get_last_json()
+	if typeof(res) == TYPE_DICTIONARY:
+		status.text = "Health check complete (OK=%s, checks=%d)." % [str(res.get("ok", false)), (res.get("checks", []) as Array).size()]
+	else:
+		status.text = HubText.friendly_error(HubCli.get_last_error())
+	_refresh_about_and_account()
+
+
+func _on_copy_diagnostics() -> void:
+	var hub_ver := str(ProjectSettings.get_setting("application/config/version", "dev"))
+	var raw_log := HubLog.get_text() if HubLog else ""
+	# Redact any accidental bearer/token strings before copying.
+	var re := RegEx.new()
+	if re.compile("(Bearer\\s+[A-Za-z0-9._-]+|token=[A-Za-z0-9._-]+|BLAZIUM_[A-Z_]+TOKEN=[^\\s]+)") == OK:
+		raw_log = re.sub(raw_log, "[REDACTED]", true)
+	var tail := raw_log.substr(maxi(0, raw_log.length() - 6000))
+	var bundle := "Blazium Hub Diagnostics\nVersion: %s\nOS: %s\nCLI: %s\nSidecar: %s\n\n--- Recent Log ---\n%s" % [
+		hub_ver, OS.get_name(), HubCli.resolve_cli() if HubCli else "", HubCli.sidecar_path() if HubCli else "", tail]
+	DisplayServer.clipboard_set(bundle)
+	status.text = "Redacted diagnostics bundle copied to clipboard."
 
 
 func _refresh_logs() -> void:

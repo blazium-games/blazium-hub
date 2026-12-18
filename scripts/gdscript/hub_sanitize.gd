@@ -155,7 +155,7 @@ static func is_allowed_cdn_url(url: String) -> bool:
 	var colon := host.rfind(":")
 	if colon > 0:
 		host = host.substr(0, colon)
-	if host != CDN_HOST:
+	if host != CDN_HOST and host != "cdn.blazium.online":
 		return false
 	# Relative query cache-bust is fine
 	return true

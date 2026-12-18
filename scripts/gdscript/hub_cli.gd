@@ -7,6 +7,7 @@ signal command_finished(ok: bool, data: Variant, error: String)
 
 var cli_path: String = ""
 var _last_error: String = ""
+var _last_json: Dictionary = {}
 var _async_busy: bool = false
 var _async_mutex := Mutex.new()
 var _async_done: bool = false
@@ -16,6 +17,10 @@ var _async_thread: Thread
 
 func get_last_error() -> String:
 	return _last_error
+
+
+func get_last_json() -> Dictionary:
+	return _last_json
 
 
 func is_busy() -> bool:
@@ -56,7 +61,27 @@ func sidecar_path_in(dir: String) -> String:
 
 
 func sidecar_path() -> String:
-	return sidecar_path_in(OS.get_executable_path().get_base_dir())
+	var exe_dir := OS.get_executable_path().get_base_dir()
+	var found := sidecar_path_in(exe_dir)
+	if not found.is_empty():
+		return found
+	var root := install_root_from_exe()
+	if not root.is_empty():
+		found = sidecar_path_in(root)
+		if not found.is_empty():
+			return found
+		found = sidecar_path_in(root.path_join("bin"))
+		if not found.is_empty():
+			return found
+	var env_root := OS.get_environment("BLAZIUM").strip_edges()
+	if not env_root.is_empty():
+		found = sidecar_path_in(env_root)
+		if not found.is_empty():
+			return found
+		found = sidecar_path_in(env_root.path_join("bin"))
+		if not found.is_empty():
+			return found
+	return ""
 
 
 func crash_reporter_cli_args_for(dir: String) -> PackedStringArray:
@@ -67,7 +92,10 @@ func crash_reporter_cli_args_for(dir: String) -> PackedStringArray:
 
 
 func crash_reporter_cli_args() -> PackedStringArray:
-	return crash_reporter_cli_args_for(OS.get_executable_path().get_base_dir())
+	var p := sidecar_path()
+	if p.is_empty():
+		return PackedStringArray()
+	return PackedStringArray(["--crash-reporter", p])
 
 
 func data_collection_cli_args() -> PackedStringArray:
@@ -220,6 +248,7 @@ func extract_last_json_text(text: String) -> String:
 
 func parse_json_output(text: String, code: int) -> Variant:
 	_last_error = ""
+	_last_json = {}
 	text = text.strip_edges()
 	if text.is_empty():
 		_last_error = "empty CLI output (exit %d)" % code
@@ -235,6 +264,8 @@ func parse_json_output(text: String, code: int) -> Variant:
 	if data == null:
 		_last_error = "failed to parse JSON (see Logs): %s" % text.substr(0, 200)
 		return null
+	if typeof(data) == TYPE_DICTIONARY:
+		_last_json = data
 	if typeof(data) == TYPE_DICTIONARY and data.has("error"):
 		_last_error = str(data["error"])
 		if code != 0:
@@ -391,12 +422,60 @@ func projects_add_async(path: String) -> Variant:
 	return await run_json_async(PackedStringArray(["projects", "add", path]))
 
 
-func projects_create_async(path: String, project_name: String = "") -> Variant:
+func projects_create_async(path: String, project_name: String = "", editor_version: String = "", git_init: bool = false) -> Variant:
 	var args := PackedStringArray(["projects", "create", path])
 	if not project_name.strip_edges().is_empty():
 		args.append("--name")
 		args.append(project_name.strip_edges())
+	if not editor_version.strip_edges().is_empty() and HubSanitize.is_valid_version(editor_version):
+		args.append("--editor-version")
+		args.append(editor_version.strip_edges())
+	if git_init:
+		args.append("--git-init")
 	return await run_json_async(args)
+
+
+func projects_set_version_async(path: String, version: String) -> Variant:
+	var v := version.strip_edges()
+	if not HubSanitize.is_valid_version(v):
+		_last_error = "invalid editor version: %s" % v
+		return null
+	return await run_json_async(PackedStringArray(["projects", "set-version", path, v]))
+
+
+func editors_add_async(path: String, version: String = "", mono: bool = false) -> Variant:
+	var args := PackedStringArray(["editors", "add", path])
+	if not version.strip_edges().is_empty() and HubSanitize.is_valid_version(version):
+		args.append("--version")
+		args.append(version.strip_edges())
+	if mono:
+		args.append("--mono")
+	return await run_json_async(args)
+
+
+func doctor_async(fix: bool = false) -> Variant:
+	var args := PackedStringArray(["doctor"])
+	if fix:
+		args.append("--fix")
+	return await run_json_async(args)
+
+
+func install_async_with_options(version: String = "", channel: String = "", templates: bool = false, mono: bool = false) -> Variant:
+	var args := PackedStringArray(["install"])
+	if not version.is_empty():
+		args.append(version)
+	if not channel.strip_edges().is_empty():
+		args.append("--channel")
+		args.append(channel.strip_edges())
+	if templates:
+		args.append("--templates")
+	if mono:
+		args.append("--mono")
+	return await run_json_async(args)
+
+
+func update_apply_product_async(product: String) -> Variant:
+	return await run_json_async(PackedStringArray(["update", "apply", "--product", product]))
 
 
 func starters_list_async() -> Variant:
@@ -419,16 +498,40 @@ func open_project(path: String) -> Variant:
 	return run_json(_with_crash_reporter(PackedStringArray(["open", path])))
 
 
-func open_project_async(path: String) -> Variant:
-	return await run_json_async(_with_crash_reporter(PackedStringArray(["open", path])))
+func open_project_async(path: String, version_override: String = "", rendering_driver: String = "", extra_args: PackedStringArray = PackedStringArray()) -> Variant:
+	var args := PackedStringArray(["open", path])
+	if not version_override.strip_edges().is_empty() and HubSanitize.is_valid_version(version_override):
+		args.append("--version")
+		args.append(version_override.strip_edges())
+	if not rendering_driver.strip_edges().is_empty():
+		args.append("--rendering-driver")
+		args.append(rendering_driver.strip_edges())
+	for a in extra_args:
+		var t := a.strip_edges()
+		if not t.is_empty():
+			args.append("--args")
+			args.append(t)
+	return await run_json_async(_with_crash_reporter(args))
 
 
 func run_project(path: String) -> Variant:
 	return run_json(_with_crash_reporter(PackedStringArray(["run", path])))
 
 
-func run_project_async(path: String) -> Variant:
-	return await run_json_async(_with_crash_reporter(PackedStringArray(["run", path])))
+func run_project_async(path: String, version_override: String = "", rendering_driver: String = "", extra_args: PackedStringArray = PackedStringArray()) -> Variant:
+	var args := PackedStringArray(["run", path])
+	if not version_override.strip_edges().is_empty() and HubSanitize.is_valid_version(version_override):
+		args.append("--version")
+		args.append(version_override.strip_edges())
+	if not rendering_driver.strip_edges().is_empty():
+		args.append("--rendering-driver")
+		args.append(rendering_driver.strip_edges())
+	for a in extra_args:
+		var t := a.strip_edges()
+		if not t.is_empty():
+			args.append("--args")
+			args.append(t)
+	return await run_json_async(_with_crash_reporter(args))
 
 
 func load_project(path: String) -> Variant:
