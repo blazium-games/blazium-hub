@@ -1475,3 +1475,56 @@ jobs:
               --latest
           fi
           gh release view "$TAG"
+
+  publish-blazium-games:
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: [publish, github-release]
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Install chauffeur
+        run: |
+          set -euo pipefail
+          curl -fsSL https://cdn.blazium.online/cli/linux-amd64/chauffeur -o /usr/local/bin/chauffeur
+          chmod +x /usr/local/bin/chauffeur
+          chauffeur --version
+
+      - name: Download all Hub installers
+        uses: actions/download-artifact@v8
+        with:
+          pattern: '{linux-deb-signed-*,windows-installer-*}'
+          path: artifacts
+          merge-multiple: true
+
+      - name: Upload Windows and Linux builds to Blazium Games via chauffeur
+        env:
+          BLAZIUM_ACCESS_TOKEN: ${{ secrets.BLAZIUM_ACCESS_TOKEN }}
+          BLAZIUM_SECRET_KEY: ${{ secrets.BLAZIUM_SECRET_KEY }}
+          VER: ${{ needs.publish.outputs.version }}
+        run: |
+          set -euo pipefail
+          test -n "$BLAZIUM_ACCESS_TOKEN"
+          test -n "$BLAZIUM_SECRET_KEY"
+
+          upload_one() {
+            local os="$1"
+            local arch="$2"
+            local file="$3"
+            if [ -z "$file" ] || [ ! -f "$file" ]; then
+              echo "Skipping missing ${os}/${arch} artifact"
+              return 0
+            fi
+            cat > "addfiles-${os}-${arch}.yml" <<EOF
+          version: "${VER}"
+          type: "release"
+          title: "Blazium Hub ${VER}"
+          description: "Official Blazium Hub installer for ${os} ${arch}."
+          files:
+            - "${file}"
+          EOF
+            chauffeur addfiles --asset "addfiles-${os}-${arch}.yml" --os "$os" --arch "$arch" --channel stable
+          }
+
+          upload_one windows x86_64 "$(find artifacts -type f -name 'BlaziumHub-Setup-*-x86_64.exe' | head -n1 || true)"
+          upload_one windows x86 "$(find artifacts -type f -name 'BlaziumHub-Setup-*-x86_32.exe' | head -n1 || true)"
+          upload_one linux x86_64 "$(find artifacts -type f -name 'blazium-hub_*_amd64.deb' | head -n1 || true)"
+          upload_one linux x86 "$(find artifacts -type f -name 'blazium-hub_*_i386.deb' | head -n1 || true)"

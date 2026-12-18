@@ -61,7 +61,7 @@ func _on_submit() -> void:
 		return
 	var hub_ver := str(ProjectSettings.get_setting("application/config/version", "dev"))
 	var payload := {
-		"game_uid": HubSession.HUB_LOGIN_UID,
+		"game_uid": HubSession.HUB_ASSET_UID,
 		"title": summary,
 		"description": "%s\n\nHub: %s | OS: %s" % [body, hub_ver, OS.get_name()],
 		"include_log": _attach_log_check.button_pressed,
