@@ -12,6 +12,7 @@ signal signed_out
 signal session_expired
 
 const HUB_LOGIN_UID := "00000000-0000-4000-8000-000000626c7b"
+const HUB_ASSET_UID := "3bc330b6-0395-4c1b-a4f1-62559c174ed5"
 const DEFAULT_LOGIN_WS := "wss://login.blazium.online/api/v1/connect"
 const DEFAULT_LOGIN_BASE := "https://login.blazium.online"
 const DEFAULT_API_BASE := "https://api.blazium.online/api/v1"

@@ -510,7 +510,7 @@ begin
     Http := CreateOleObject('WinHttp.WinHttpRequest.5.1');
     Http.Open('POST', 'https://crash.blazium.app/v1/events', False);
     Http.SetRequestHeader('Content-Type', 'application/json');
-    Http.SetRequestHeader('X-App-Id', 'blazium-hub');
+    Http.SetRequestHeader('X-App-Id', '3bc330b6-0395-4c1b-a4f1-62559c174ed5');
     Http.SetRequestHeader('X-Build-Id', '{#MyAppVersion}');
     Http.SetTimeouts(4000, 4000, 4000, 8000);
     Http.Send(Body);
@@ -616,7 +616,7 @@ begin
     Http := CreateOleObject('WinHttp.WinHttpRequest.5.1');
     Http.Open('POST', 'https://crash.blazium.app/v1/events', False);
     Http.SetRequestHeader('Content-Type', 'application/json');
-    Http.SetRequestHeader('X-App-Id', 'blazium-hub');
+    Http.SetRequestHeader('X-App-Id', '3bc330b6-0395-4c1b-a4f1-62559c174ed5');
     Http.SetRequestHeader('X-Build-Id', '{#MyAppVersion}');
     Http.SetTimeouts(4000, 4000, 4000, 8000);
     Http.Send(Body);

@@ -52,7 +52,7 @@ if [ "${BLAZIUM_NO_ANALYTICS:-}" != "1" ] && [ "$1" = "configure" ]; then
   BODY="{\"event\":\"${EVENT}\",\"anonymous\":true,\"os\":\"Linux\",\"arch\":\"${ARCH}\",\"version\":\"${VERSION}\",\"install_kind\":\"${KIND}\"}"
   curl -sS -o /dev/null --max-time 8 \
     -H "Content-Type: application/json" \
-    -H "X-App-Id: blazium-hub" \
+    -H "X-App-Id: 3bc330b6-0395-4c1b-a4f1-62559c174ed5" \
     -H "X-Build-Id: ${VERSION}" \
     -d "$BODY" \
     https://crash.blazium.app/v1/events || true
