@@ -21,6 +21,7 @@ const PROJECTS_DIR := "user://demo/projects"
 var active: bool = false
 var tour_dir: String = ""
 var showcase: String = ""
+var _bug_status: Dictionary = {} # bug uid -> status changed during this demo run
 
 var _profile := {
 	"user_id": 4242,
@@ -43,6 +44,22 @@ const DEMO_EDITORS := [
 	{"version": "0.6.927", "channel": "release", "mono": true, "templates_installed": false},
 	{"version": "0.6.725", "channel": "release", "mono": false, "templates_installed": true},
 	{"version": "0.9.36", "channel": "nightly", "mono": false, "templates_installed": false},
+]
+
+const DEMO_BUGS := [
+	{"uid": "bug-17", "title": "Player falls through the floor on level 3", "status": "open", "reporter": "kiwi_fox", "created_at": "2026-12-19 14:06",
+		"description": "After the second checkpoint the player drops through the bridge if they dash while landing.\n\nSteps: reach checkpoint 2, run onto the rope bridge, dash, land on the third plank.\nExpected: the player lands on the bridge.\nActual: the player falls out of the world and respawns.",
+		"game_version": "1.5.0-beta.3", "build_id": "b-0147", "platform": "windows", "os": "Windows 11 (build 26100)", "gpu": "NVIDIA GeForce RTX 4070", "attachments": ["log", "screenshot"]},
+	{"uid": "bug-16", "title": "Controller rumble never stops after pausing", "status": "open", "reporter": "anon", "created_at": "2026-12-18 21:40",
+		"description": "Pause during an explosion: the rumble keeps going until the game is closed.",
+		"game_version": "1.4.2", "build_id": "b-0142", "platform": "linux", "os": "SteamOS 3.6", "controller": "Steam Deck", "attachments": ["log"]},
+	{"uid": "bug-14", "title": "Music cuts out after alt-tab", "status": "open", "reporter": "pixelmoth", "created_at": "2026-12-15 09:12",
+		"description": "Alt-tab out and back in: sound effects play but the music stays silent.",
+		"game_version": "1.4.2", "build_id": "b-0142", "platform": "windows", "os": "Windows 10", "attachments": []},
+	{"uid": "bug-12", "title": "Typo in the settings menu", "status": "fixed", "reporter": "lexi", "created_at": "2026-12-12 17:30",
+		"description": "\"Resoultion\" should be \"Resolution\".", "game_version": "1.4.1", "build_id": "b-0139", "platform": "web", "attachments": []},
+	{"uid": "bug-9", "title": "Leaderboard shows my old name", "status": "closed", "reporter": "orbit", "created_at": "2026-12-08 11:02",
+		"description": "Renamed my account but the leaderboard still shows the old one.", "game_version": "1.4.0", "build_id": "b-0135", "platform": "web", "attachments": []},
 ]
 
 const DEMO_GAMES := [
@@ -211,6 +228,8 @@ func api_response(method: int, path: String, body: Variant = null) -> Dictionary
 		var game_uid := parts[2]
 		var tail := "/".join(parts.slice(3))
 		if method != HTTPClient.METHOD_GET:
+			if tail.begins_with("bugs/") and typeof(body) == TYPE_DICTIONARY and body.has("status"):
+				_bug_status[tail.get_slice("/", 1)] = str(body["status"])
 			return _ok({"ok": true, "demo": true, "request": body})
 		return _game_endpoint(game_uid, tail)
 	return _ok({})
@@ -255,7 +274,10 @@ func _game_endpoint(game_uid: String, tail: String) -> Dictionary:
 			]
 			for i in sigs.size():
 				crashes.append({"uid": "c-%03d" % (90 + i), "title": sigs[i], "count": [128, 41, 9, 3][i],
-					"build_id": "b-%04d" % (151 - i * 2), "created_at": "2026-12-%02d 1%d:2%d" % [19 - i, i, i]})
+					"build_id": "b-%04d" % (151 - i * 2), "created_at": "2026-12-%02d 1%d:2%d" % [19 - i, i, i],
+					"first_seen": "2026-12-%02d" % (12 - i), "last_seen": "2026-12-%02d 1%d:2%d" % [19 - i, i, i],
+					"affected_players": [97, 33, 8, 3][i], "platforms": [["windows", "linux"], ["windows"], ["web"], ["windows", "macos"]][i],
+					"game_versions": [["1.5.0-nightly.51", "1.5.0-beta.3"], ["1.4.2"], ["1.5.0-beta.3"], ["1.4.1"]][i]})
 			return _ok(crashes)
 		"analytics":
 			return _ok({
@@ -285,23 +307,41 @@ func _game_endpoint(game_uid: String, tail: String) -> Dictionary:
 				{"name": "longest_streak", "value": 37},
 			])
 		"bugs":
-			return _ok([
-				{"uid": "bug-17", "title": "Player falls through the floor on level 3", "status": "open", "reporter": "kiwi_fox", "created_at": "2026-12-19",
-					"description": "After the second checkpoint the player drops through the bridge if they dash while landing."},
-				{"uid": "bug-16", "title": "Controller rumble never stops after pausing", "status": "open", "reporter": "anon", "created_at": "2026-12-18",
-					"description": "Pause during an explosion: the rumble keeps going until the game is closed."},
-				{"uid": "bug-12", "title": "Typo in the settings menu", "status": "fixed", "reporter": "lexi", "created_at": "2026-12-12",
-					"description": "\"Resoultion\" should be \"Resolution\"."},
-			])
+			var bugs: Array = DEMO_BUGS.duplicate(true)
+			for b in bugs:
+				if _bug_status.has(b["uid"]):
+					b["status"] = _bug_status[b["uid"]]
+			return _ok(bugs)
 	if tail.begins_with("crashes/") and tail.ends_with("/stack"):
-		return _ok({"frames": [
-			"#0 Node::_propagate_exit_tree() scene/main/node.cpp:412",
-			"#1 Node::remove_child(Node*) scene/main/node.cpp:1702",
-			"#2 Player::_on_died() res://player/player.gd:188",
-			"#3 Object::emit_signalp(StringName const&, Variant const**, int) core/object/object.cpp:1198",
-		]})
+		return _ok({
+			"signal": "SIGSEGV",
+			"engine_version": "Blazium 0.6.927.stable",
+			"os": "Windows 11 (build 26100)",
+			"gpu": "NVIDIA GeForce RTX 4070 (Vulkan 1.3)",
+			"cpu": "AMD Ryzen 7 7800X3D",
+			"memory": "32 GB",
+			"frames": [
+				"#0 Node::_propagate_exit_tree() scene/main/node.cpp:412",
+				"#1 Node::remove_child(Node*) scene/main/node.cpp:1702",
+				"#2 Player::_on_died() res://player/player.gd:188",
+				"#3 Health::_set_hp(int) res://player/health.gd:42",
+				"#4 Object::emit_signalp(StringName const&, Variant const**, int) core/object/object.cpp:1198",
+				"#5 SceneTree::physics_process(double) scene/main/scene_tree.cpp:512",
+				"#6 Main::iteration() main/main.cpp:4120",
+			]})
 	if tail.begins_with("bugs/") and tail.ends_with("/log"):
-		return _ok({"lines": ["[12.40] Loaded level_3.tscn", "[13.02] Player dashed", "[13.05] Player position y=-412 (out of bounds)"]})
+		return _ok({"lines": [
+			"[00.00] Blazium 0.6.927.stable - Vulkan 1.3 - NVIDIA GeForce RTX 4070",
+			"[00.41] Loaded main_menu.tscn",
+			"[08.12] Loaded level_3.tscn (2.1 s)",
+			"[11.90] Checkpoint 2 reached",
+			"[12.40] Player state: RUN -> DASH",
+			"[13.02] Player state: DASH -> LAND",
+			"[13.03] WARNING: CharacterBody3D moved through collider 'Bridge/Plank_07'",
+			"[13.05] Player position y=-412 (out of bounds)",
+			"[13.06] Respawn at checkpoint 2",
+			"[14.80] Bug report opened by player",
+		]})
 	if tail.begins_with("bugs/") and tail.ends_with("/screenshot"):
-		return _ok({"url": ""})
+		return _ok({"url": "https://cdn.blazium.app/starters/0.1.4/template_3d_empty/screenshot.png" if tail.begins_with("bugs/bug-17") else ""})
 	return _ok({})

@@ -5,13 +5,15 @@ extends VBoxContainer
 ## Sections (left sidebar):
 ## - Overview: channels, recent builds, store-listing checks
 ## - Publish: export + chauffeur upload, scans, promote/rollback, Steam & itch.io
-## - Crashes: crash groups and copyable stacktraces
-## - Bug Tickets: player reports with log/screenshot, mark fixed/closed/open
+## - Crashes: crash groups; click one to open it in its own window
+## - Bug Tickets: player reports; click one to open it in its own window
+##   (log, screenshot, mark fixed/closed/open). Any number can be open at once.
 ## - Analytics: headline numbers, event schemas, achievements, stats
 
 signal connect_games_requested(project_path: String)
 
 const PublishViewScript := preload("res://scripts/gdscript/publish_view.gd")
+const DetailWindowScript := preload("res://scripts/gdscript/dashboard_detail_window.gd")
 const ICON := preload("res://small_icon.svg")
 const HEADER_FONT := preload("res://assets/DMSans-ExtraBold.ttf")
 
@@ -36,7 +38,11 @@ const WEB_LINKS := [
 
 var _games: Array = []
 var _game_uid: String = ""
-var _selected_bug_uid: String = ""
+var _bug_rows: Array = []
+var _crash_rows: Array = []
+var _bug_filter: String = "open"
+var _detail_windows: Dictionary = {} # window key -> Window
+var _next_window_offset := 0
 var _section: int = Section.OVERVIEW
 var _loaded_for: String = ""
 var _pending_publish_project: String = ""
@@ -63,9 +69,12 @@ var _channels_tree: Tree
 var _builds_tree: Tree
 var _lint_label: Label
 var _crashes_tree: Tree
-var _crash_stack_text: TextEdit
+var _crash_search: LineEdit
+var _crash_count_label: Label
 var _bugs_tree: Tree
-var _bug_detail_text: TextEdit
+var _bug_search: LineEdit
+var _bug_filter_buttons: Dictionary = {}
+var _bug_count_label: Label
 var _analytics_tiles: HFlowContainer
 var _schemas_tree: Tree
 var _achievements_tree: Tree
@@ -204,6 +213,7 @@ func _refresh_gate() -> void:
 			_publish_view.reload(_pending_publish_project)
 			_pending_publish_project = ""
 		return
+	close_detail_windows()
 	_games.clear()
 	_loaded_for = ""
 	var sess := _session()
@@ -454,30 +464,23 @@ func _build_crashes() -> Control:
 	var col := VBoxContainer.new()
 	col.name = "Crashes"
 	col.add_theme_constant_override("separation", 8)
-	var split := VSplitContainer.new()
-	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	col.add_child(split)
+	var bar := HFlowContainer.new()
+	bar.add_theme_constant_override("h_separation", 8)
+	bar.add_theme_constant_override("v_separation", 6)
+	col.add_child(bar)
+	_crash_search = LineEdit.new()
+	_crash_search.placeholder_text = "Search crashes or builds"
+	_crash_search.clear_button_enabled = true
+	_crash_search.custom_minimum_size = Vector2(220, 0)
+	_crash_search.text_changed.connect(func(_t): _show_crashes())
+	bar.add_child(_crash_search)
 	_crashes_tree = _make_tree([["Crash", 6], ["Count", 1], ["Build", 2], ["Last seen", 3]], 120)
 	_crashes_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_crashes_tree.item_selected.connect(_on_crash_selected)
-	split.add_child(_crashes_tree)
-	var bottom := VBoxContainer.new()
-	bottom.add_theme_constant_override("separation", 6)
-	split.add_child(bottom)
-	var row := HFlowContainer.new()
-	var copy_stack_btn := Button.new()
-	copy_stack_btn.text = "Copy stacktrace"
-	copy_stack_btn.pressed.connect(func():
-		DisplayServer.clipboard_set(_crash_stack_text.text)
-		_status_label.text = "Copied the stacktrace to the clipboard.")
-	row.add_child(copy_stack_btn)
-	bottom.add_child(row)
-	_crash_stack_text = TextEdit.new()
-	_crash_stack_text.editable = false
-	_crash_stack_text.placeholder_text = "Pick a crash to see its stacktrace."
-	_crash_stack_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_crash_stack_text.custom_minimum_size = Vector2(0, 100)
-	bottom.add_child(_crash_stack_text)
+	_crashes_tree.item_mouse_selected.connect(func(_pos, _btn): _open_selected(_crashes_tree, "crash"))
+	_crashes_tree.item_activated.connect(func(): _open_selected(_crashes_tree, "crash"))
+	col.add_child(_crashes_tree)
+	_crash_count_label = _hint_label()
+	col.add_child(_crash_count_label)
 	return col
 
 
@@ -485,42 +488,45 @@ func _build_bugs() -> Control:
 	var col := VBoxContainer.new()
 	col.name = "Bug Tickets"
 	col.add_theme_constant_override("separation", 8)
-	var split := VSplitContainer.new()
-	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	col.add_child(split)
+	var bar := HFlowContainer.new()
+	bar.add_theme_constant_override("h_separation", 8)
+	bar.add_theme_constant_override("v_separation", 6)
+	col.add_child(bar)
+	var group := ButtonGroup.new()
+	for f in [["open", "Open"], ["fixed", "Fixed"], ["closed", "Closed"], ["all", "All"]]:
+		var b := Button.new()
+		b.text = str(f[1])
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = str(f[0]) == _bug_filter
+		var key: String = f[0]
+		b.pressed.connect(func():
+			_bug_filter = key
+			_show_bugs())
+		bar.add_child(b)
+		_bug_filter_buttons[key] = b
+	_bug_search = LineEdit.new()
+	_bug_search.placeholder_text = "Search tickets or reporters"
+	_bug_search.clear_button_enabled = true
+	_bug_search.custom_minimum_size = Vector2(220, 0)
+	_bug_search.text_changed.connect(func(_t): _show_bugs())
+	bar.add_child(_bug_search)
 	_bugs_tree = _make_tree([["Status", 1], ["Title", 5], ["Reporter", 2], ["Reported", 2]], 120)
 	_bugs_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_bugs_tree.item_selected.connect(_on_bug_selected)
-	split.add_child(_bugs_tree)
-	var bottom := VBoxContainer.new()
-	bottom.add_theme_constant_override("separation", 6)
-	split.add_child(bottom)
-	var row := HFlowContainer.new()
-	row.add_theme_constant_override("h_separation", 8)
-	row.add_theme_constant_override("v_separation", 6)
-	for st_action in [["Mark fixed", "fixed"], ["Close", "closed"], ["Reopen", "open"]]:
-		var btn := Button.new()
-		btn.text = st_action[0]
-		var next_st: String = st_action[1]
-		btn.pressed.connect(func(): _update_bug_status(next_st))
-		row.add_child(btn)
-	var log_btn := Button.new()
-	log_btn.text = "Load attached log"
-	log_btn.pressed.connect(_load_bug_log)
-	row.add_child(log_btn)
-	var shot_btn := Button.new()
-	shot_btn.text = "Open screenshot"
-	shot_btn.pressed.connect(_open_bug_screenshot)
-	row.add_child(shot_btn)
-	bottom.add_child(row)
-	_bug_detail_text = TextEdit.new()
-	_bug_detail_text.editable = false
-	_bug_detail_text.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
-	_bug_detail_text.placeholder_text = "Pick a ticket to read it."
-	_bug_detail_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_bug_detail_text.custom_minimum_size = Vector2(0, 100)
-	bottom.add_child(_bug_detail_text)
+	_bugs_tree.item_mouse_selected.connect(func(_pos, _btn): _open_selected(_bugs_tree, "bug"))
+	_bugs_tree.item_activated.connect(func(): _open_selected(_bugs_tree, "bug"))
+	col.add_child(_bugs_tree)
+	_bug_count_label = _hint_label()
+	col.add_child(_bug_count_label)
 	return col
+
+
+func _hint_label() -> Label:
+	var l := Label.new()
+	l.add_theme_color_override("font_color", COLOR_MUTED)
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.clip_text = true
+	return l
 
 
 func _build_analytics() -> Control:
@@ -672,95 +678,110 @@ func _load_overview() -> void:
 
 
 func _load_crashes() -> void:
-	_crash_stack_text.text = ""
-	var crashes := list_from(await _fetch("/private/games/%s/crashes"), "crashes")
-	_fill_tree(_crashes_tree, crashes, [
+	_crash_rows = list_from(await _fetch("/private/games/%s/crashes"), "crashes")
+	_show_crashes()
+
+
+static func matches_search(r: Dictionary, query: String, keys: Array) -> bool:
+	var q := query.strip_edges().to_lower()
+	if q.is_empty():
+		return true
+	for k in keys:
+		if str(r.get(k, "")).to_lower().contains(q):
+			return true
+	return false
+
+
+func _show_crashes() -> void:
+	var q := _crash_search.text
+	var rows := _crash_rows.filter(func(c): return typeof(c) == TYPE_DICTIONARY and matches_search(c, q, ["title", "signature", "build_id", "uid", "id"]))
+	_fill_tree(_crashes_tree, rows, [
 		func(c): return c.get("title", c.get("signature", c.get("uid", c.get("id", "")))),
 		func(c): return c.get("count", ""),
 		"build_id",
-		"created_at",
-	], "No crashes reported. Nice.")
+		func(c): return c.get("last_seen", c.get("created_at", "")),
+	], "No crashes reported. Nice." if _crash_rows.is_empty() else "No crashes match your search.")
+	_crash_count_label.text = "%d crash groups · click one to open it in its own window" % rows.size() if not rows.is_empty() else ""
 
 
-func _on_crash_selected() -> void:
-	var it := _crashes_tree.get_selected()
-	if it == null or typeof(it.get_metadata(0)) != TYPE_DICTIONARY:
-		return
-	var c: Dictionary = it.get_metadata(0)
-	var cid := str(c.get("uid", c.get("id", "")))
-	if cid.is_empty():
-		return
-	var res: Dictionary = await HubSession.api_request_async(HTTPClient.METHOD_GET, "/private/games/%s/crashes/%s/stack" % [_game_uid, cid])
-	if not bool(res.get("ok", false)):
-		_crash_stack_text.text = str(res.get("error", ""))
-		return
-	var data: Variant = res.get("data", {})
-	var frames := list_from(data, "frames")
-	_crash_stack_text.text = "\n".join(PackedStringArray(frames.map(func(f): return str(f)))) if not frames.is_empty() else JSON.stringify(data, "  ")
+static func bug_matches_filter(b: Dictionary, filter_key: String) -> bool:
+	return filter_key == "all" or str(b.get("status", "open")).to_lower() == filter_key
 
 
 func _load_bugs() -> void:
-	_bug_detail_text.text = ""
-	_selected_bug_uid = ""
-	var bugs := list_from(await _fetch("/private/games/%s/bugs"), "bugs")
-	_fill_tree(_bugs_tree, bugs, [
+	_bug_rows = list_from(await _fetch("/private/games/%s/bugs"), "bugs")
+	_show_bugs()
+
+
+func _show_bugs() -> void:
+	var q := _bug_search.text
+	var rows := _bug_rows.filter(func(b): return typeof(b) == TYPE_DICTIONARY \
+			and bug_matches_filter(b, _bug_filter) and matches_search(b, q, ["title", "reporter", "description", "uid", "id"]))
+	var empty := "No bug tickets yet"
+	if not _bug_rows.is_empty():
+		empty = "No %s tickets" % _bug_filter if q.strip_edges().is_empty() and _bug_filter != "all" else "No tickets match your search"
+	_fill_tree(_bugs_tree, rows, [
 		func(b): return str(b.get("status", "open")).capitalize(),
 		func(b): return b.get("title", b.get("uid", "")),
 		"reporter",
 		"created_at",
-	], "No bug tickets yet")
+	], empty)
+	_bug_count_label.text = "%d of %d tickets · click one to open it in its own window" % [rows.size(), _bug_rows.size()] if not rows.is_empty() else ""
 
 
-func _on_bug_selected() -> void:
-	var it := _bugs_tree.get_selected()
+func _open_selected(tree: Tree, kind: String) -> void:
+	var it := tree.get_selected()
 	if it == null or typeof(it.get_metadata(0)) != TYPE_DICTIONARY:
 		return
-	var b: Dictionary = it.get_metadata(0)
-	_selected_bug_uid = str(b.get("uid", b.get("id", "")))
-	var lines := PackedStringArray()
-	lines.append(str(b.get("title", _selected_bug_uid)))
-	lines.append("Status: %s   ·   Reported by %s on %s" % [str(b.get("status", "open")), str(b.get("reporter", "a player")), str(b.get("created_at", ""))])
-	lines.append("")
-	lines.append(str(b.get("description", b.get("body", ""))))
-	_bug_detail_text.text = "\n".join(lines)
+	tree.deselect_all()
+	open_detail_window(kind, it.get_metadata(0))
 
 
-func _update_bug_status(next_status: String) -> void:
-	if _selected_bug_uid.is_empty() or _game_uid.is_empty():
-		_status_label.text = "Pick a ticket first."
-		return
-	var res: Dictionary = await HubSession.api_request_async(
-		HTTPClient.METHOD_PUT,
-		"/private/games/%s/bugs/%s" % [_game_uid, _selected_bug_uid],
-		{"status": next_status}
-	)
-	_status_label.text = "Ticket marked %s." % next_status if bool(res.get("ok", false)) else str(res.get("error", ""))
-	await _load_bugs()
+## Open a bug ticket or crash in its own window, or bring it forward if it is open already.
+func open_detail_window(kind: String, record: Dictionary) -> Window:
+	var rid := DetailWindowScript.record_id_of(record)
+	var key := DetailWindowScript.window_key(kind, _game_uid, rid)
+	var existing: Variant = _detail_windows.get(key)
+	if existing != null and is_instance_valid(existing):
+		var ew: Window = existing
+		ew.grab_focus()
+		return ew
+	var w: Window = DetailWindowScript.new()
+	w.setup(kind, _game_uid, _game_option.get_item_text(_game_option.selected) if _game_option.selected >= 0 else "", record)
+	var main_win := get_window()
+	var step := 32 * (_next_window_offset % 6)
+	_next_window_offset += 1
+	w.size = Vector2i(780, 640)
+	w.position = main_win.position + Vector2i(80 + step, 60 + step)
+	w.record_changed.connect(_on_detail_record_changed)
+	w.tree_exited.connect(func(): _detail_windows.erase(key))
+	_detail_windows[key] = w
+	add_child(w)
+	w.show()
+	_status_label.text = "Opened %s in a new window." % ("the ticket" if kind == "bug" else "the crash")
+	return w
 
 
-func _load_bug_log() -> void:
-	if _selected_bug_uid.is_empty() or _game_uid.is_empty():
-		_status_label.text = "Pick a ticket first."
-		return
-	var res: Dictionary = await HubSession.api_request_async(HTTPClient.METHOD_GET, "/private/games/%s/bugs/%s/log" % [_game_uid, _selected_bug_uid])
-	if bool(res.get("ok", false)):
-		var data: Variant = res.get("data", {})
-		var lines := list_from(data, "lines")
-		var body := "\n".join(PackedStringArray(lines.map(func(l): return str(l)))) if not lines.is_empty() else JSON.stringify(data, "  ")
-		_bug_detail_text.text += "\n\n--- Attached log ---\n" + body
+func close_detail_windows() -> void:
+	for w in _detail_windows.values():
+		if is_instance_valid(w):
+			w.queue_free()
+	_detail_windows.clear()
 
 
-func _open_bug_screenshot() -> void:
-	if _selected_bug_uid.is_empty() or _game_uid.is_empty():
-		_status_label.text = "Pick a ticket first."
-		return
-	var res: Dictionary = await HubSession.api_request_async(HTTPClient.METHOD_GET, "/private/games/%s/bugs/%s/screenshot" % [_game_uid, _selected_bug_uid])
-	if bool(res.get("ok", false)):
-		var data: Variant = res.get("data", {})
-		var url := str(data.get("url", "")) if typeof(data) == TYPE_DICTIONARY else ""
-		if not url.is_empty() and HubSession.open_external_url(url):
-			return
-	_status_label.text = "This ticket has no screenshot."
+func open_window_count() -> int:
+	var n := 0
+	for w in _detail_windows.values():
+		if is_instance_valid(w):
+			n += 1
+	return n
+
+
+func _on_detail_record_changed(kind: String, _record_id: String) -> void:
+	if kind == "bug":
+		await _load_bugs()
+		if _section == Section.OVERVIEW:
+			_load_overview()
 
 
 func _load_analytics() -> void:

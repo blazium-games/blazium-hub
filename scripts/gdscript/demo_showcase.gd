@@ -127,12 +127,17 @@ func _signed_in() -> void:
 				await _scroll_page(5, 1.0)
 				await _scroll_page(-5, 0.4)
 			"Crashes":
-				await _pick_tree_row(dash._crashes_tree, 0, "Pick a crash to read its stack")
+				await _pick_tree_row(dash._crashes_tree, 0, "Click a crash: it opens in its own window")
+				dash._open_selected(dash._crashes_tree, "crash")
+				await _wait(1.5)
 			"Bug Tickets":
-				await _pick_tree_row(dash._bugs_tree, 0, "Pick a bug ticket to read it and change its status")
+				await _pick_tree_row(dash._bugs_tree, 0, "Click a ticket: it opens in its own window")
+				dash._open_selected(dash._bugs_tree, "bug")
+				await _wait(1.5)
 			"Analytics":
 				await _scroll_page(6, 1.2)
 				await _scroll_page(-6, 0.4)
+	dash.close_detail_windows()
 	await _click(dash._section_buttons.get(0), 1.2, "Back to the overview")
 	await _say("Your account menu")
 	await _click(_main._account_btn, 2.0)

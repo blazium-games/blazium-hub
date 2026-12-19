@@ -49,6 +49,8 @@ func run(main: Control, out_dir: String) -> void:
 			dash._select_section(int(s[0]))
 			await _wait(0.6)
 			await _shot(tag, "dashboard_%s" % str(s[1]).to_lower().replace(" ", "_"))
+		if sz == SIZES[0]:
+			await _shoot_detail_windows(dash)
 		dash._select_section(0)
 	var report := "\n".join(_problems) if not _problems.is_empty() else "no overflow found"
 	print("demo tour layout report:\n" + report)
@@ -57,6 +59,45 @@ func run(main: Control, out_dir: String) -> void:
 		f.store_string(report + "\n")
 		f.close()
 	get_tree().quit(0 if _problems.is_empty() else 2)
+
+
+## Bug ticket and crash windows: every tab, at their default and minimum sizes.
+func _shoot_detail_windows(dash: Node) -> void:
+	dash._select_section(dash.Section.BUGS)
+	await _wait(1.0)
+	dash._select_section(dash.Section.CRASHES)
+	await _wait(1.0)
+	var bug_rows: Array = dash._bug_rows
+	var crash_rows: Array = dash._crash_rows
+	if bug_rows.is_empty() or crash_rows.is_empty():
+		_problems.append("detail windows: no demo bugs or crashes to open")
+		return
+	var bw: Window = dash.open_detail_window("bug", bug_rows[0])
+	var cw: Window = dash.open_detail_window("crash", crash_rows[0])
+	if dash.open_detail_window("bug", bug_rows[0]) != bw:
+		_problems.append("detail windows: opening the same ticket twice made a second window")
+	if dash.open_window_count() != 2:
+		_problems.append("detail windows: expected 2 open, found %d" % dash.open_window_count())
+	await _wait(2.5)
+	for size_tag in ["default", "min"]:
+		for w in [bw, cw]:
+			if size_tag == "min":
+				w.size = w.min_size
+			await _frames(6)
+			var tabs: TabContainer = w._tabs
+			for t in tabs.get_tab_count():
+				tabs.current_tab = t
+				await _wait(1.2)
+				var label := "%s_%s_%s" % [w.kind, size_tag, str(tabs.get_tab_control(t).name).to_lower().replace(" ", "_")]
+				var root: Control = w.get_child(1)
+				var need := root.get_combined_minimum_size()
+				if need.x > w.size.x + 0.5 or need.y > w.size.y + 0.5:
+					_problems.append("window %s: needs %dx%d, window is %dx%d" % [label, int(need.x), int(need.y), w.size.x, w.size.y])
+				var img: Image = (w as Window).get_texture().get_image()
+				if img != null:
+					img.save_png(_out_dir.path_join("window_%s.png" % label))
+	dash.close_detail_windows()
+	await _frames(3)
 
 
 func _frames(n: int) -> void:

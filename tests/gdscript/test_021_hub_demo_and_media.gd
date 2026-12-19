@@ -5,6 +5,7 @@ const NewsFeed := preload("res://scripts/gdscript/news_feed.gd")
 const MediaCache := preload("res://scripts/gdscript/media_cache.gd")
 const DashboardView := preload("res://scripts/gdscript/dashboard_view.gd")
 const NewsView := preload("res://scripts/gdscript/news_view.gd")
+const DetailWindow := preload("res://scripts/gdscript/dashboard_detail_window.gd")
 
 
 func test_021_demo_flag_parsing() -> void:
@@ -79,3 +80,50 @@ func test_021_dashboard_helpers() -> void:
 	assert_eq(DashboardView.human_size(48 * 1024 * 1024), "48.0 MB")
 	assert_eq(DashboardView.human_size(0), "")
 	assert_eq(DashboardView.pretty_key("daily_active_users"), "Daily Active Users")
+
+
+func test_021_detail_window_helpers() -> void:
+	assert_eq(DetailWindow.parse_frame("#2 Player::_on_died() res://player/player.gd:188"),
+		["2", "Player::_on_died()", "res://player/player.gd:188"])
+	assert_eq(DetailWindow.parse_frame("#4 Object::emit_signalp(StringName const&, int) core/object/object.cpp:1198"),
+		["4", "Object::emit_signalp(StringName const&, int)", "core/object/object.cpp:1198"])
+	assert_eq(DetailWindow.parse_frame("just a message"), ["", "just a message", ""])
+	assert_eq(DetailWindow.record_id_of({"uid": "bug-1"}), "bug-1")
+	assert_eq(DetailWindow.record_id_of({"id": 7}), "7")
+	assert_eq(DetailWindow.window_key("bug", "g1", "bug-1"), "bug:g1:bug-1")
+	assert_ne(DetailWindow.window_key("bug", "g1", "x"), DetailWindow.window_key("crash", "g1", "x"))
+	assert_eq(DetailWindow.value_text(["windows", "linux"]), "windows, linux")
+	assert_eq(DetailWindow.value_text(3.0), "3")
+	var md := DetailWindow.markdown_for("bug", {"uid": "bug-17", "title": "Falls through floor", "status": "open",
+		"description": "Dash on the bridge.", "platform": "windows"}, "Starfall Arena", "[13.05] out of bounds")
+	assert_true(md.begins_with("## Falls through floor"))
+	assert_true(md.contains("- Game: Starfall Arena"))
+	assert_true(md.contains("- Ticket: bug-17"))
+	assert_true(md.contains("- Platform: windows"))
+	assert_true(md.contains("- Status: open"))
+	assert_true(md.contains("Dash on the bridge."))
+	assert_true(md.contains("[13.05] out of bounds"))
+
+
+func test_021_dashboard_list_filters() -> void:
+	var b := {"title": "Music cuts out", "reporter": "pixelmoth", "status": "open"}
+	assert_true(DashboardView.matches_search(b, "", ["title"]))
+	assert_true(DashboardView.matches_search(b, "MUSIC", ["title"]))
+	assert_true(DashboardView.matches_search(b, "pixel", ["title", "reporter"]))
+	assert_false(DashboardView.matches_search(b, "pixel", ["title"]))
+	assert_true(DashboardView.bug_matches_filter(b, "open"))
+	assert_true(DashboardView.bug_matches_filter(b, "all"))
+	assert_false(DashboardView.bug_matches_filter(b, "fixed"))
+	assert_true(DashboardView.bug_matches_filter({}, "open"), "a ticket without a status counts as open")
+
+
+func test_021_demo_bug_status_changes_stick() -> void:
+	var demo := HubDemo.new()
+	var before: Array = demo.api_response(HTTPClient.METHOD_GET, "/private/games/g1/bugs")["data"]
+	assert_eq(str(before[0]["status"]), "open")
+	demo.api_response(HTTPClient.METHOD_PUT, "/private/games/g1/bugs/%s" % str(before[0]["uid"]), {"status": "fixed"})
+	var after: Array = demo.api_response(HTTPClient.METHOD_GET, "/private/games/g1/bugs")["data"]
+	assert_eq(str(after[0]["status"]), "fixed")
+	var stack: Dictionary = demo.api_response(HTTPClient.METHOD_GET, "/private/games/g1/crashes/c-090/stack")["data"]
+	assert_true((stack["frames"] as Array).size() >= 3)
+	demo.free()
