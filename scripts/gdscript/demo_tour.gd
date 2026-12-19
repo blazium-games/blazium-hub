@@ -26,6 +26,21 @@ func run(main: Control, out_dir: String) -> void:
 				_main.Page.LEARN, _main.Page.NEWS, _main.Page.SETTINGS]:
 			_main.select_page(page)
 			await _shot(tag, _main.Page.keys()[page].to_lower())
+		_main.select_page(_main.Page.PROJECTS)
+		await _wait(0.5) # the page rebuilds its rows when shown
+		var list: Node = _main.projects_view.project_list
+		var panel: Node = null
+		for row in list.get_children():
+			if not row.is_queued_for_deletion():
+				panel = row
+				break
+		if panel != null:
+			panel.path_toggle_button.button_pressed = true
+			await _shot(tag, "projects_full_path")
+			panel.path_toggle_button.button_pressed = false
+			panel.open_version_picker()
+			await _shot(tag, "projects_version_picker")
+			panel._version_dialog.hide()
 		var tv: Node = _main.templates_view
 		if tv.get("_entries") != null and not (tv._entries as Array).is_empty():
 			_main.select_page(_main.Page.TEMPLATES)

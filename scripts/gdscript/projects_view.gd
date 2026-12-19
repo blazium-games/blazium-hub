@@ -4,6 +4,7 @@ extends VBoxContainer
 signal browse_templates_requested()
 signal connect_games_requested(project_path: String)
 signal publish_project_requested(project_path: String)
+signal manage_editors_requested()
 
 const PROJECT_PANEL_SCENE: PackedScene = preload("res://scenes/views/project_panel.tscn")
 const HubProject = preload("res://scripts/gdscript/hub_project.gd")
@@ -361,6 +362,7 @@ func _build_projects_list(filter_text: String) -> void:
 		project_panel.duplicate_project_requested.connect(_on_duplicate_project)
 		project_panel.connect_games_requested.connect(func(p: String): connect_games_requested.emit(p))
 		project_panel.publish_project_requested.connect(func(p: String): publish_project_requested.emit(p))
+		project_panel.manage_editors_requested.connect(func(): manage_editors_requested.emit())
 		project_list.add_child(project_panel)
 		project_panel.configure_metadata(entry, installed_editors)
 	var count := project_list.get_child_count()

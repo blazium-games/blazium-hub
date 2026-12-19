@@ -73,6 +73,8 @@ func _ready() -> void:
 		projects_view.browse_templates_requested.connect(select_page.bind(Page.TEMPLATES))
 	if projects_view.has_signal("connect_games_requested"):
 		projects_view.connect_games_requested.connect(_on_connect_games_requested)
+	if projects_view.has_signal("manage_editors_requested"):
+		projects_view.manage_editors_requested.connect(select_page.bind(Page.EDITORS))
 	if projects_view.has_signal("publish_project_requested"):
 		projects_view.publish_project_requested.connect(_on_publish_project_requested)
 	if settings_view.has_signal("report_bug_requested"):

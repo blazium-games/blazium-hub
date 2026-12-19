@@ -92,10 +92,26 @@ texture_normal = ExtResource("5_8c8ro")
 tooltip_text = "Favorite projects stay at the top of the list"
 texture_pressed = ExtResource("6_vdu88")
 
-[node name="ProjectPathLabel" type="Label" parent="HBox/VBox/VBoxContainer/HBoxContainer2"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(120, 0)
+[node name="PathRow" type="HBoxContainer" parent="HBox/VBox/VBoxContainer/HBoxContainer2"]
 layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="PathToggleButton" type="TextureButton" parent="HBox/VBox/VBoxContainer/HBoxContainer2/PathRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+size_flags_vertical = 4
+tooltip_text = "Show the full path"
+mouse_default_cursor_shape = 2
+toggle_mode = true
+ignore_texture_size = true
+stretch_mode = 5
+
+[node name="ProjectPathLabel" type="Label" parent="HBox/VBox/VBoxContainer/HBoxContainer2/PathRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(100, 0)
+layout_mode = 2
+size_flags_horizontal = 3
 theme_override_colors/font_color = Color(1, 1, 1, 0.588235)
 theme_override_font_sizes/font_size = 13
 text = "Path/to/project"
@@ -107,19 +123,17 @@ layout_mode = 2
 [node name="HBoxContainer" type="HBoxContainer" parent="HBox/VBox/CenterContainer"]
 layout_mode = 2
 
-[node name="BlaziumVersionButton" type="OptionButton" parent="HBox/VBox/CenterContainer/HBoxContainer"]
+[node name="BlaziumVersionButton" type="Button" parent="HBox/VBox/CenterContainer/HBoxContainer"]
 unique_name_in_owner = true
-visible = true
-custom_minimum_size = Vector2(150, 0)
 layout_mode = 2
-tooltip_text = "Pinned Blazium editor build for this project"
-alignment = 1
-text_overrun_behavior = 3
-selected = 0
-fit_to_longest_item = false
-item_count = 1
-popup/item_0/text = "Default Editor"
-popup/item_0/id = 0
+size_flags_vertical = 4
+tooltip_text = "Blazium editor version for this project. Click to change it."
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 13
+flat = true
+text = "Default editor"
+icon_alignment = 2
+expand_icon = false
 
 [node name="RunProjectButton" type="Button" parent="HBox/VBox/CenterContainer/HBoxContainer"]
 unique_name_in_owner = true

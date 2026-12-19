@@ -127,3 +127,19 @@ func test_021_demo_bug_status_changes_stick() -> void:
 	var stack: Dictionary = demo.api_response(HTTPClient.METHOD_GET, "/private/games/g1/crashes/c-090/stack")["data"]
 	assert_true((stack["frames"] as Array).size() >= 3)
 	demo.free()
+
+
+func test_021_project_row_path_and_versions() -> void:
+	assert_eq(ProjectPanel.short_path("C:/Users/me/Projects/Neon Drift"), "****/Neon Drift")
+	assert_eq(ProjectPanel.short_path("C:\\Users\\me\\neon_drift\\"), "****/neon_drift")
+	assert_eq(ProjectPanel.short_path("/home/me/games/kart/"), "****/kart")
+	var eds := [{"version": "0.6.927", "mono": false}, {"version": "0.6.927", "mono": false}, {"version": "0.9.36", "mono": true}]
+	var c := ProjectPanel.version_choices(eds, "")
+	assert_eq(c["labels"], ["Default editor", "Blazium 0.6.927", "Blazium 0.9.36 (.NET)"])
+	assert_eq(int(c["index"]), 0)
+	c = ProjectPanel.version_choices(eds, "0.9.36")
+	assert_eq(int(c["index"]), 2)
+	c = ProjectPanel.version_choices(eds, "0.5.1")
+	assert_eq(int(c["index"]), 3)
+	assert_eq(str((c["labels"] as Array)[3]), "Blazium 0.5.1 (not installed)")
+	assert_eq(str((c["values"] as Array)[3]), "0.5.1")
