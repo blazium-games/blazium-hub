@@ -117,6 +117,7 @@ func _build_ui() -> void:
 	_symbols_check.text = "Upload debug symbols"
 	_symbols_check.tooltip_text = "Also upload .pdb / .sym / .dSYM files so crash reports get readable stacktraces"
 	_symbols_check.button_pressed = true
+	_symbols_check.set_meta("read_on_demand", true) # read by Export & publish
 	opts_row.add_child(_symbols_check)
 	bg_tab.add_child(opts_row)
 

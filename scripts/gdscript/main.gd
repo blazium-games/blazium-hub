@@ -8,6 +8,7 @@ const AddonsViewScript := preload("res://scripts/gdscript/addons_view.gd")
 const ConnectGamesWizardScript := preload("res://scripts/gdscript/connect_games_wizard.gd")
 const BugReportDialogScript := preload("res://scripts/gdscript/bug_report_dialog.gd")
 const DemoTourScript := preload("res://scripts/gdscript/demo_tour.gd")
+const DemoAuditScript := preload("res://scripts/gdscript/demo_audit.gd")
 const DemoShowcaseScript := preload("res://scripts/gdscript/demo_showcase.gd")
 const NAV_FONT := preload("res://assets/DMSans-ExtraBold.ttf")
 const SETTINGS_ICON := preload("res://assets/icons/settings.svg")
@@ -103,6 +104,10 @@ func _ready() -> void:
 	_refresh_account_button()
 	_refresh_downloads_button()
 	resized.connect(_queue_header_layout)
+	# Everything you can click shows the hand cursor, including controls built later.
+	get_tree().node_added.connect(_use_hand_cursor)
+	for n in find_children("*", "BaseButton", true, false):
+		_use_hand_cursor(n)
 	select_page(Page.PROJECTS)
 	call_deferred("_initial_refresh")
 	if not _is_demo():
@@ -116,7 +121,11 @@ func _ready() -> void:
 	if _is_demo():
 		status_label.text = "Demo mode: dummy data, nothing is installed, launched, or uploaded"
 		var demo := get_node_or_null("/root/HubDemo")
-		if demo != null and not str(demo.tour_dir).is_empty():
+		if demo != null and not str(demo.audit_dir).is_empty():
+			var audit: Node = DemoAuditScript.new()
+			add_child(audit)
+			audit.call_deferred("run", self, str(demo.audit_dir))
+		elif demo != null and not str(demo.tour_dir).is_empty():
 			var tour: Node = DemoTourScript.new()
 			add_child(tour)
 			tour.call_deferred("run", self, str(demo.tour_dir))
@@ -124,6 +133,11 @@ func _ready() -> void:
 			var show: Node = DemoShowcaseScript.new()
 			add_child(show)
 			show.call_deferred("run", self, str(demo.showcase))
+
+
+static func _use_hand_cursor(n: Node) -> void:
+	if n is BaseButton and (n as Control).mouse_default_cursor_shape == Control.CURSOR_ARROW:
+		(n as Control).mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
 
 func _is_demo() -> bool:

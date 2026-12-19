@@ -14,12 +14,14 @@ extends Node
 
 const FLAG := "--demo"
 const TOUR_FLAG := "--demo-tour="
+const AUDIT_FLAG := "--demo-audit="
 const SHOWCASE_FLAG := "--demo-showcase="
 const SETTINGS_PATH := "user://demo/hub_settings.cfg"
 const PROJECTS_DIR := "user://demo/projects"
 
 var active: bool = false
 var tour_dir: String = ""
+var audit_dir: String = ""
 var showcase: String = ""
 var _bug_status: Dictionary = {} # bug uid -> status changed during this demo run
 
@@ -75,7 +77,7 @@ static func cmdline_has_demo(args: PackedStringArray = PackedStringArray()) -> b
 		all = OS.get_cmdline_user_args()
 		all.append_array(OS.get_cmdline_args())
 	for a in all:
-		if str(a) == FLAG or str(a).begins_with(TOUR_FLAG) or str(a).begins_with(SHOWCASE_FLAG):
+		if str(a) == FLAG or str(a).begins_with(TOUR_FLAG) or str(a).begins_with(SHOWCASE_FLAG) or str(a).begins_with(AUDIT_FLAG):
 			return true
 	return OS.get_environment("BLAZIUM_HUB_DEMO") == "1"
 
@@ -89,6 +91,18 @@ static func cmdline_tour_dir(args: PackedStringArray = PackedStringArray()) -> S
 		var s := str(a)
 		if s.begins_with(TOUR_FLAG):
 			return s.substr(TOUR_FLAG.length()).strip_edges()
+	return ""
+
+
+static func cmdline_audit_dir(args: PackedStringArray = PackedStringArray()) -> String:
+	var all := args
+	if all.is_empty():
+		all = OS.get_cmdline_user_args()
+		all.append_array(OS.get_cmdline_args())
+	for a in all:
+		var s := str(a)
+		if s.begins_with(AUDIT_FLAG):
+			return s.substr(AUDIT_FLAG.length()).strip_edges()
 	return ""
 
 
@@ -114,6 +128,7 @@ func _init() -> void:
 			return
 	active = cmdline_has_demo()
 	tour_dir = cmdline_tour_dir()
+	audit_dir = cmdline_audit_dir()
 	showcase = cmdline_showcase()
 
 

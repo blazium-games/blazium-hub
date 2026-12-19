@@ -104,6 +104,7 @@ func _build_ui() -> void:
 
 	_docs_results = ItemList.new()
 	_docs_results.custom_minimum_size = Vector2(0, 180)
+	_docs_results.tooltip_text = "Docs pages that match your search"
 	_docs_results.item_activated.connect(_on_doc_activated)
 	# Results are links: one click opens them.
 	_docs_results.item_clicked.connect(func(idx: int, _pos: Vector2, button: int):

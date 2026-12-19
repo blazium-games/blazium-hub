@@ -53,6 +53,8 @@ How this engine differs from Godot, Redot, Unity, and Unreal is in the [engine R
 
 `--demo-tour=<folder>` adds an automatic pass: every page and Dashboard section (plus the bug ticket and crash windows, at their default and minimum sizes) at 800x520, 1100x720, 1366x768 and 1920x1080, a PNG of each in `<folder>`, and `layout_report.txt` listing any control wider or taller than the window (exit code 2 when something overflows).
 
+`--demo-audit=<folder>` checks every control on every page, Dashboard section, dialog and detail window: that it says what it is (text, tooltip or a label next to it), that something handles it, that a disabled control says why, that it looks different on hover and when toggled, and that it shows the hand cursor. It then presses the controls whose effect can be checked safely (page tabs, filters, the path eye, the version picker, search, Mark fixed / Reopen, sign-out closing windows) and checks the result. It writes `controls.md` (every control and its state) and `problems.txt` (exit code 2 when there are problems).
+
 `--demo-showcase=signed_out`, `signed_in` or `full` (signed out, then signed in, in one take) plays a scripted walk through the Hub with an on-screen cursor and captions, then quits. To record it, run the editor with Movie Maker: `--resolution 1280x720 --fixed-fps 30 --write-movie <file.avi> -- --demo --demo-showcase=signed_in`.
 
 ## Input hardening

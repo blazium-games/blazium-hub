@@ -124,12 +124,25 @@ func _ready() -> void:
 	if HubSettings:
 		favorite_button.button_pressed = HubSettings.is_favorite_project(project_path)
 	favorite_button.toggled.connect(_on_favorite_toggled)
+	for tb in [favorite_button, path_toggle_button]:
+		add_hover_tint(tb)
 	open_project_button.pressed.connect(_on_open_project_pressed)
 	run_project_button.pressed.connect(_on_run_project_pressed)
 	blazium_version_button.pressed.connect(open_version_picker)
 	_setup_context_menu()
 	_ensure_meta_row()
 	_refresh_meta_row()
+
+
+## Icon buttons dim a little at rest and brighten under the mouse, so they read as clickable.
+static func add_hover_tint(tb: TextureButton) -> void:
+	if tb == null or tb.has_meta("hover_tint"):
+		return
+	tb.set_meta("hover_tint", true)
+	tb.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	tb.self_modulate = Color(1, 1, 1, 0.72)
+	tb.mouse_entered.connect(func(): tb.self_modulate = Color(1.25, 1.15, 1.35, 1))
+	tb.mouse_exited.connect(func(): tb.self_modulate = Color(1, 1, 1, 0.72))
 
 
 func _setup_context_menu() -> void:
