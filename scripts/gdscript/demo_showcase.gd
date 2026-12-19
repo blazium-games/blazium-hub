@@ -79,9 +79,8 @@ func _signed_out() -> void:
 		await _click_text(_main.templates_view, "← All templates", 1.0)
 	await _visit_nav("Editors", "Editors: installed versions, with extra tools in a menu")
 	await _wait(1.5)
-	await _visit_nav("Add-ons", "Add-ons: Blazium and community add-ons")
-	await _scroll_page(5, 1.0)
-	await _scroll_page(-5, 0.4)
+	await _visit_nav("Add-ons", "Add-ons: buttons stay off until you pick an add-on and a project")
+	await _addons_tour()
 	await _visit_nav("Learn", "Learn: docs search, examples, and AI agent setup")
 	await _scroll_page(6, 1.0)
 	await _scroll_page(-6, 0.4)
@@ -435,6 +434,26 @@ func _activate(ctrl: Control) -> void:
 			ctrl.chosen.emit(ctrl.item)
 		elif ctrl.has_method("_emit_chosen"):
 			ctrl._emit_chosen()
+
+
+func _addons_tour() -> void:
+	var view: Node = _main.get("_addons_view")
+	if view == null:
+		return
+	var list: ItemList = view.get("_addons_list")
+	var proj: OptionButton = view.get("_project_option")
+	if list != null and list.item_count > 0:
+		await _say("Pick an add-on to see what it does")
+		await _move_to(list.global_position + Vector2(160, 18))
+		list.select(0)
+		list.item_selected.emit(0)
+		await _wait(2.0)
+	if proj != null and proj.item_count > 1:
+		await _say("Pick a project and Install or update turns on")
+		await _move_to(proj.global_position + proj.size * 0.5)
+		proj.select(1)
+		proj.item_selected.emit(1)
+		await _wait(2.2)
 
 
 func _click_text(root: Node, text: String, hold: float = 1.0, caption: String = "") -> void:
