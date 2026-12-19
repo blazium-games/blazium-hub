@@ -129,7 +129,8 @@ func setup(p_kind: String, p_game_uid: String, p_game_title: String, p_record: D
 	# A real OS window, even though the Hub embeds its popups. Must be set while hidden;
 	# the dashboard calls show() after adding it to the tree.
 	visible = false
-	force_native = true
+	# Movie Maker only records the Hub's own window, so recordings keep these inside it.
+	force_native = Engine.get_write_movie_path().is_empty()
 
 
 func _ready() -> void:

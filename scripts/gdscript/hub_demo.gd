@@ -9,7 +9,7 @@ extends Node
 ## Optional: `--demo-tour=<folder>` walks every page at several window sizes,
 ## saves a PNG of each into <folder>, prints a layout report, and quits.
 ##
-## Optional: `--demo-showcase=signed_out|signed_in` plays a scripted walk through
+## Optional: `--demo-showcase=signed_out|signed_in|full` plays a scripted walk through
 ## the Hub for screen recordings (add `--write-movie <file.avi>` to record it).
 
 const FLAG := "--demo"
@@ -100,7 +100,8 @@ static func cmdline_showcase(args: PackedStringArray = PackedStringArray()) -> S
 	for a in all:
 		var s := str(a)
 		if s.begins_with(SHOWCASE_FLAG):
-			return "signed_in" if s.substr(SHOWCASE_FLAG.length()).strip_edges() == "signed_in" else "signed_out"
+			var mode := s.substr(SHOWCASE_FLAG.length()).strip_edges()
+			return mode if mode in ["signed_in", "full"] else "signed_out"
 	return ""
 
 

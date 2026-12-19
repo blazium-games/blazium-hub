@@ -14,6 +14,8 @@ var _cursor: Control
 var _caption: Label
 var _caption_panel: PanelContainer
 var _pos := Vector2(640, 360)
+var _active_win: Window = null
+var _win_cursor: Control = null
 
 
 class _Cursor:
@@ -37,6 +39,12 @@ func run(main: Control, mode: String) -> void:
 	await _wait(1.0)
 	if mode == "signed_in":
 		await _signed_in()
+	elif mode == "full":
+		await _signed_out()
+		await _say("Next: the same Hub, signed in to Blazium Games")
+		await _wait(2.5)
+		await _visit_nav("Projects", "")
+		await _signed_in()
 	else:
 		await _signed_out()
 	await _say("")
@@ -55,6 +63,7 @@ func _signed_out() -> void:
 	await _say("Projects: search, sort, and open your projects")
 	await _scroll_page(4, 1.0)
 	await _scroll_page(-4, 0.6)
+	await _project_row_tour()
 	await _visit_nav("Templates", "Templates: list and images load in the background and are cached")
 	await _wait(1.0)
 	await _click_text(_main.templates_view, "2D", 1.0)
@@ -129,11 +138,12 @@ func _signed_in() -> void:
 			"Crashes":
 				await _pick_tree_row(dash._crashes_tree, 0, "Click a crash: it opens in its own window")
 				dash._open_selected(dash._crashes_tree, "crash")
-				await _wait(1.5)
+				await _crash_window_tour(dash)
 			"Bug Tickets":
+				await _bug_list_tour(dash)
 				await _pick_tree_row(dash._bugs_tree, 0, "Click a ticket: it opens in its own window")
 				dash._open_selected(dash._bugs_tree, "bug")
-				await _wait(1.5)
+				await _bug_window_tour(dash)
 			"Analytics":
 				await _scroll_page(6, 1.2)
 				await _scroll_page(-6, 0.4)
@@ -148,6 +158,152 @@ func _signed_in() -> void:
 	await _visit_nav("News", "Everything else works the same while signed in")
 	await _wait(2.0)
 	await _click(_main._nav_dashboard, 2.0, "Dashboard")
+
+
+## Project rows: the hidden path with its eye toggle, and the version picker.
+func _project_row_tour() -> void:
+	var list: Node = _main.projects_view.project_list
+	var panel: Node = null
+	for row in list.get_children():
+		if not row.is_queued_for_deletion():
+			panel = row
+			break
+	if panel == null:
+		return
+	await _click(panel.path_toggle_button, 2.0, "Paths show only the project folder; the eye shows the full path")
+	await _click(panel.path_toggle_button, 1.0, "Click again to hide it")
+	await _click(panel.blazium_version_button, 1.0, "The version has an edit icon: click it to switch editors")
+	var dlg: Window = panel._version_dialog
+	if dlg == null:
+		return
+	await _frames(3)
+	_enter_window(dlg)
+	var items: ItemList = panel._version_list
+	var target := 1 if items.item_count > 1 and panel._version_index != 1 else 0
+	var r := items.get_item_rect(target)
+	await _move_to(Vector2(dlg.position) + items.get_global_rect().position + r.get_center())
+	items.select(target)
+	await _wait(1.6)
+	await _say("Pick a version, or jump to Manage editors")
+	await _wait(1.6)
+	dlg.hide()
+	_active_win = null
+	await _wait(0.6)
+
+
+## Embedded windows draw over the Hub's overlay, so give the window its own cursor.
+func _enter_window(w: Window) -> void:
+	if _active_win == w and _win_cursor != null and is_instance_valid(_win_cursor):
+		return
+	_active_win = w
+	var layer := CanvasLayer.new()
+	layer.layer = 120
+	w.add_child(layer)
+	_win_cursor = _Cursor.new()
+	_win_cursor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_win_cursor.position = _pos - Vector2(w.position)
+	layer.add_child(_win_cursor)
+
+
+func _press_visual(on: bool) -> void:
+	_cursor.pressed = on
+	_cursor.queue_redraw()
+	if _win_cursor != null and is_instance_valid(_win_cursor):
+		_win_cursor.pressed = on
+		_win_cursor.queue_redraw()
+
+
+## Move the cursor to a control inside an embedded window and activate it.
+func _click_in(w: Window, ctrl: Control, hold: float = 1.0, caption: String = "") -> void:
+	if not caption.is_empty():
+		await _say(caption)
+	if ctrl == null or not is_instance_valid(w):
+		await _wait(hold)
+		return
+	_enter_window(w)
+	await _move_to(Vector2(w.position) + ctrl.get_global_rect().get_center())
+	_press_visual(true)
+	await _wait(0.12)
+	_activate(ctrl)
+	await _wait(0.08)
+	_press_visual(false)
+	await _wait(hold)
+
+
+func _tab_in(w: Window, tabs: TabContainer, index: int, hold: float, caption: String = "") -> void:
+	if not caption.is_empty():
+		await _say(caption)
+	_enter_window(w)
+	var bar := tabs.get_tab_bar()
+	var r := bar.get_tab_rect(index)
+	await _move_to(Vector2(w.position) + bar.get_global_rect().position + r.get_center())
+	_press_visual(true)
+	await _wait(0.12)
+	tabs.current_tab = index
+	await _wait(0.08)
+	_press_visual(false)
+	await _wait(hold)
+
+
+func _newest_window(dash: Node) -> Window:
+	var found: Window = null
+	for w in dash._detail_windows.values():
+		if is_instance_valid(w):
+			found = w
+	return found
+
+
+func _crash_window_tour(dash: Node) -> void:
+	await _wait(1.5)
+	var w := _newest_window(dash)
+	if w == null:
+		return
+	await _say("Stack trace as a table, your game's own lines highlighted")
+	await _wait(2.5)
+	await _tab_in(w, w._tabs, 1, 2.5, "Details: everything the crash report sent")
+	await _click_in(w, _find_button(w, "Copy as Markdown"), 1.5, "Copy as Markdown, save the report, or copy the stack trace")
+	dash.close_detail_windows()
+	_active_win = null
+	await _wait(0.6)
+
+
+func _bug_list_tour(dash: Node) -> void:
+	await _click(dash._bug_filter_buttons.get("all"), 1.2, "Filter tickets: Open, Fixed, Closed, All")
+	await _click(dash._bug_filter_buttons.get("open"), 0.8)
+	await _click(dash._bug_search, 0.2, "Search tickets and reporters")
+	for ch in "floor":
+		dash._bug_search.text += ch
+		dash._bug_search.text_changed.emit(dash._bug_search.text)
+		await _wait(0.12)
+	await _wait(1.2)
+	dash._bug_search.text = ""
+	dash._bug_search.text_changed.emit("")
+	await _wait(0.6)
+
+
+func _bug_window_tour(dash: Node) -> void:
+	await _wait(1.5)
+	var w := _newest_window(dash)
+	if w == null:
+		return
+	await _say("The full report and every field the player sent")
+	await _wait(2.5)
+	await _tab_in(w, w._tabs, 1, 1.0, "The attached log, with a filter")
+	await _click_in(w, w._log_filter, 0.2)
+	for ch in "player":
+		w._log_filter.text += ch
+		w._log_filter.text_changed.emit(w._log_filter.text)
+		await _wait(0.12)
+	await _wait(1.8)
+	await _tab_in(w, w._tabs, 2, 2.8, "The player's screenshot")
+	await _tab_in(w, w._tabs, 0, 0.6)
+	await _click_in(w, w._status_buttons.get("fixed"), 2.0, "Mark fixed, close, or reopen right from the ticket")
+	dash.close_detail_windows()
+	_active_win = null
+	await _wait(0.6)
+	await _say("The list updates: the ticket moved to Fixed")
+	await _click(dash._bug_filter_buttons.get("fixed"), 2.0)
+	await _click(dash._bug_filter_buttons.get("open"), 0.6)
 
 
 func _section_caption(label: String) -> String:
@@ -243,6 +399,8 @@ func _set_pos(p: Vector2) -> void:
 	motion.relative = p - _pos
 	_pos = p
 	_cursor.position = p
+	if _win_cursor != null and is_instance_valid(_win_cursor) and is_instance_valid(_active_win):
+		_win_cursor.position = p - Vector2(_active_win.position)
 	Input.parse_input_event(motion)
 
 

@@ -753,6 +753,11 @@ func open_detail_window(kind: String, record: Dictionary) -> Window:
 	_next_window_offset += 1
 	w.size = Vector2i(780, 640)
 	w.position = main_win.position + Vector2i(80 + step, 60 + step)
+	if not w.force_native:
+		# Embedded (screen recordings): place it inside the Hub window, clear of the caption bar.
+		var area := Vector2i(get_viewport().get_visible_rect().size)
+		w.size = Vector2i(mini(860, area.x - 120), mini(560, area.y - 150))
+		w.position = Vector2i((area.x - w.size.x) / 2 + step, 56 + step)
 	w.record_changed.connect(_on_detail_record_changed)
 	w.tree_exited.connect(func(): _detail_windows.erase(key))
 	_detail_windows[key] = w
