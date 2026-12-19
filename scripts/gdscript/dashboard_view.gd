@@ -291,14 +291,15 @@ func _build_content() -> void:
 		_section_buttons[int(s[0])] = b
 	side_col.add_child(_spacer(8))
 	var web := Label.new()
-	web.text = "On the web"
+	web.text = "Open on the website"
 	web.add_theme_font_size_override("font_size", 12)
 	web.add_theme_color_override("font_color", COLOR_MUTED)
 	side_col.add_child(web)
 	for link_def in WEB_LINKS:
 		var lb := LinkButton.new()
 		lb.text = str(link_def[0])
-		lb.underline = LinkButton.UNDERLINE_MODE_ON_HOVER
+		lb.underline = LinkButton.UNDERLINE_MODE_ALWAYS
+		lb.tooltip_text = "Opens %s in your browser" % str(link_def[1])
 		var target_url: String = link_def[1]
 		lb.pressed.connect(func():
 			var sess := _session()
@@ -408,6 +409,8 @@ func _make_tree(columns: Array, min_height: float) -> Tree:
 	t.column_titles_visible = true
 	t.select_mode = Tree.SELECT_ROW
 	t.custom_minimum_size = Vector2(0, min_height)
+	# Tables on scrolling pages grow to fit their rows (no scroll box inside a scroll box).
+	t.set_meta("fit_rows", true)
 	for i in columns.size():
 		t.set_column_title(i, str(columns[i][0]))
 		t.set_column_expand(i, true)
@@ -476,6 +479,7 @@ func _build_crashes() -> Control:
 	bar.add_child(_crash_search)
 	_crashes_tree = _make_tree([["Crash", 6], ["Count", 1], ["Build", 2], ["Last seen", 3]], 120)
 	_crashes_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_crashes_tree.remove_meta("fit_rows")
 	_crashes_tree.item_mouse_selected.connect(func(_pos, _btn): _open_selected(_crashes_tree, "crash"))
 	_crashes_tree.item_activated.connect(func(): _open_selected(_crashes_tree, "crash"))
 	col.add_child(_crashes_tree)
@@ -513,6 +517,7 @@ func _build_bugs() -> Control:
 	bar.add_child(_bug_search)
 	_bugs_tree = _make_tree([["Status", 1], ["Title", 5], ["Reporter", 2], ["Reported", 2]], 120)
 	_bugs_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_bugs_tree.remove_meta("fit_rows")
 	_bugs_tree.item_mouse_selected.connect(func(_pos, _btn): _open_selected(_bugs_tree, "bug"))
 	_bugs_tree.item_activated.connect(func(): _open_selected(_bugs_tree, "bug"))
 	col.add_child(_bugs_tree)
@@ -571,11 +576,31 @@ static func human_size(n: Variant) -> String:
 	return "%.0f KB" % (v / 1024.0)
 
 
+const KEY_LABELS := {
+	"daily_active_users": "Daily active players",
+	"sessions_today": "Sessions today",
+	"avg_session_minutes": "Average session (minutes)",
+	"new_players_7d": "New players (last 7 days)",
+	"crash_free_sessions": "Crash-free sessions",
+	"retention_d1": "Came back the next day",
+	"retention_d7": "Came back within a week",
+}
+
+
 static func pretty_key(k: String) -> String:
+	if KEY_LABELS.has(k):
+		return str(KEY_LABELS[k])
 	return k.replace("_", " ").capitalize()
 
 
+## Height for a table that should show all its rows instead of scrolling inside the page.
+static func fitted_tree_height(row_count: int) -> float:
+	return 46.0 + 34.0 * maxi(1, row_count) + 10.0
+
+
 func _fill_tree(tree: Tree, rows: Array, keys: Array, empty_text: String) -> void:
+	if tree.has_meta("fit_rows"):
+		tree.custom_minimum_size.y = fitted_tree_height(rows.size())
 	tree.clear()
 	var root := tree.create_item()
 	if rows.is_empty():
@@ -807,5 +832,5 @@ func _load_analytics() -> void:
 		none.add_theme_color_override("font_color", COLOR_MUTED)
 		_analytics_tiles.add_child(none)
 	_fill_tree(_achievements_tree, ach, [func(a): return a.get("name", a.get("title", "")), "unlocked_by"], "No achievements defined")
-	_fill_tree(_stats_tree, st, ["name", "value"], "No stats defined")
+	_fill_tree(_stats_tree, st, [func(x): return pretty_key(str(x.get("name", ""))), "value"], "No stats defined")
 	_fill_tree(_schemas_tree, sch, ["name", func(s): return ", ".join(PackedStringArray(list_from(s.get("fields", []), "fields").map(func(f): return str(f))))], "No custom event schemas")

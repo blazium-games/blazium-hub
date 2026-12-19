@@ -11,6 +11,9 @@ var _compat_option: OptionButton
 var _project_option: OptionButton
 var _addons_list: ItemList
 var _status_label: Label
+var _detail_label: RichTextLabel
+var _install_btn: Button
+var _remove_btn: Button
 
 
 func _ready() -> void:
@@ -19,6 +22,7 @@ func _ready() -> void:
 	add_theme_constant_override("separation", 10)
 	_build_ui()
 	_seed_first_party_catalog()
+	_refresh_projects()
 
 
 func _build_ui() -> void:
@@ -33,9 +37,10 @@ func _build_ui() -> void:
 	top.add_child(_search_edit)
 
 	_compat_option = OptionButton.new()
-	_compat_option.add_item("All Versions")
-	_compat_option.add_item("4.3")
-	_compat_option.add_item("4.8")
+	_compat_option.tooltip_text = "Only show add-ons that work with this engine line"
+	_compat_option.add_item("Any engine version")
+	_compat_option.add_item("Works with 4.3")
+	_compat_option.add_item("Works with 4.8")
 	_compat_option.item_selected.connect(func(_i): _render_list())
 	top.add_child(_compat_option)
 
@@ -49,32 +54,56 @@ func _build_ui() -> void:
 	proj_row.add_theme_constant_override("h_separation", 8)
 	proj_row.add_theme_constant_override("v_separation", 6)
 	var plbl := Label.new()
-	plbl.text = "Project"
+	plbl.text = "Add to project"
 	proj_row.add_child(plbl)
 	_project_option = OptionButton.new()
 	_project_option.fit_to_longest_item = false
 	_project_option.custom_minimum_size = Vector2(200, 0)
 	_project_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	proj_row.add_child(_project_option)
-	var install_btn := Button.new()
-	install_btn.text = "Install or update"
-	install_btn.theme_type_variation = &"FilledButton"
-	install_btn.pressed.connect(_on_install_selected)
-	proj_row.add_child(install_btn)
-	var remove_btn := Button.new()
-	remove_btn.text = "Remove"
-	remove_btn.pressed.connect(_on_remove_selected)
-	proj_row.add_child(remove_btn)
+	_project_option.item_selected.connect(func(_i): _update_actions())
+	_install_btn = Button.new()
+	_install_btn.text = "Install or update"
+	_install_btn.theme_type_variation = &"FilledButton"
+	_install_btn.pressed.connect(_on_install_selected)
+	proj_row.add_child(_install_btn)
+	_remove_btn = Button.new()
+	_remove_btn.text = "Remove from project"
+	_remove_btn.pressed.connect(_on_remove_selected)
+	proj_row.add_child(_remove_btn)
 	add_child(proj_row)
 
+	var split := HSplitContainer.new()
+	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	add_child(split)
 	_addons_list = ItemList.new()
 	_addons_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	add_child(_addons_list)
+	_addons_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_addons_list.size_flags_stretch_ratio = 1.6
+	_addons_list.custom_minimum_size = Vector2(220, 0)
+	_addons_list.item_selected.connect(func(_i): _show_selected())
+	split.add_child(_addons_list)
+	var detail_panel := PanelContainer.new()
+	detail_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	detail_panel.custom_minimum_size = Vector2(200, 0)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.164706, 0.0784314, 0.207843, 0.85)
+	sb.set_corner_radius_all(10)
+	sb.set_content_margin_all(14)
+	detail_panel.add_theme_stylebox_override("panel", sb)
+	split.add_child(detail_panel)
+	_detail_label = RichTextLabel.new()
+	_detail_label.bbcode_enabled = true
+	_detail_label.selection_enabled = true
+	_detail_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	detail_panel.add_child(_detail_label)
 
 	_status_label = Label.new()
-	_status_label.text = "Browse Blazium first-party and community add-ons."
+	_status_label.text = "Pick an add-on and a project, then Install or update."
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
 	add_child(_status_label)
+	_show_selected()
 
 
 func _seed_first_party_catalog() -> void:
@@ -150,7 +179,10 @@ func ensure_loaded() -> void:
 
 
 func _refresh_projects() -> void:
+	var previous := _selected_project_dir()
 	_project_option.clear()
+	_project_option.add_item("Pick a project…")
+	_project_option.set_item_metadata(0, "")
 	for p in (HubState.projects_list if HubState else []):
 		if typeof(p) != TYPE_DICTIONARY:
 			continue
@@ -158,12 +190,15 @@ func _refresh_projects() -> void:
 		_project_option.add_item(str(p.get("name", path.get_file())))
 		_project_option.set_item_metadata(_project_option.item_count - 1, path)
 		_project_option.set_item_tooltip(_project_option.item_count - 1, path)
+		if path == previous:
+			_project_option.select(_project_option.item_count - 1)
+	_update_actions()
 
 
 func _render_list() -> void:
 	_addons_list.clear()
 	var q := _search_edit.text.strip_edges().to_lower()
-	var compat := "" if _compat_option.selected == 0 else _compat_option.get_item_text(_compat_option.selected)
+	var compat := "" if _compat_option.selected == 0 else _compat_option.get_item_text(_compat_option.selected).trim_prefix("Works with ")
 	for item in _catalog:
 		var title := str(item.get("title", ""))
 		var desc := str(item.get("description", ""))
@@ -172,8 +207,10 @@ func _render_list() -> void:
 			continue
 		if not compat.is_empty() and not c.contains(compat):
 			continue
-		var idx := _addons_list.add_item("%s  v%s  (%s · %s)" % [title, str(item.get("version", "")), str(item.get("author", "")), c])
+		var idx := _addons_list.add_item("%s   ·   %s" % [title, str(item.get("author", ""))])
 		_addons_list.set_item_metadata(idx, item)
+		_addons_list.set_item_tooltip(idx, desc)
+	_show_selected()
 
 
 static func read_project_addons_manifest(project_dir: String) -> Dictionary:
@@ -195,8 +232,52 @@ static func write_project_addons_manifest(project_dir: String, manifest: Diction
 	return OK
 
 
+static func compat_text(compat: String) -> String:
+	var parts := PackedStringArray()
+	for v in compat.split(",", false):
+		parts.append(v.strip_edges())
+	return "Blazium " + ", ".join(parts) if not parts.is_empty() else "Not stated"
+
+
+func _selected_addon() -> Dictionary:
+	if _addons_list == null:
+		return {}
+	var sel := _addons_list.get_selected_items()
+	if sel.is_empty():
+		return {}
+	var meta: Variant = _addons_list.get_item_metadata(sel[0])
+	return meta if typeof(meta) == TYPE_DICTIONARY else {}
+
+
+func _show_selected() -> void:
+	if _detail_label == null:
+		return
+	var item := _selected_addon()
+	if item.is_empty():
+		_detail_label.text = "[color=#ffffffa8]Pick an add-on on the left to see what it does.[/color]" if _addons_list.item_count > 0 \
+			else "[color=#ffffffa8]No add-ons match your search.[/color]"
+	else:
+		var desc := str(item.get("description", "")).strip_edges()
+		_detail_label.text = "[font_size=20][b]%s[/b][/font_size]\n[color=#ffffffa8]by %s  ·  version %s  ·  works with %s[/color]\n\n%s" % [
+			str(item.get("title", "")).replace("[", "[lb]"), str(item.get("author", "")).replace("[", "[lb]"),
+			str(item.get("version", "")).replace("[", "[lb]"), compat_text(str(item.get("compat", ""))),
+			(desc if not desc.is_empty() else "No description.").replace("[", "[lb]")]
+	_update_actions()
+
+
+func _update_actions() -> void:
+	if _install_btn == null:
+		return
+	var can_act := not _selected_addon().is_empty() and not _selected_project_dir().is_empty()
+	_install_btn.disabled = not can_act
+	_remove_btn.disabled = not can_act
+	var why := "" if can_act else ("Pick an add-on first" if _selected_addon().is_empty() else "Pick a project to add it to")
+	_install_btn.tooltip_text = why if not can_act else "Add this add-on to the project (tracked in .blazium/addons.json)"
+	_remove_btn.tooltip_text = why if not can_act else "Remove this add-on from the project's list"
+
+
 func _selected_project_dir() -> String:
-	if _project_option.item_count == 0 or _project_option.selected < 0:
+	if _project_option == null or _project_option.item_count == 0 or _project_option.selected < 0:
 		return ""
 	return str(_project_option.get_item_metadata(_project_option.selected))
 

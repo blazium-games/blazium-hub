@@ -57,9 +57,43 @@ func _ready() -> void:
 	if HubLog:
 		HubLog.log_changed.connect(_refresh_logs)
 	_build_extra_sections()
+	_polish_layout()
 	_load_install_path()
 	_refresh_logs()
 	_refresh_about_and_account()
+
+
+## Section headings, a Save button for the blazium-cli path to match the editors row,
+## and a reason when an option can't be changed yet.
+func _polish_layout() -> void:
+	var sections := get_node_or_null("Scroll/Sections")
+	if sections == null:
+		return
+	for c in sections.get_children():
+		if c is Label and (str(c.name).ends_with("Header") or (c as Label).theme_type_variation == &"SmallHeaderLabel"):
+			c.theme_type_variation = &""
+			c.add_theme_color_override("font_color", Color(0.85, 0.62, 0.98))
+			c.add_theme_font_override("font", preload("res://assets/DMSans-ExtraBold.ttf"))
+			c.add_theme_font_size_override("font_size", 18)
+	var cli_row := get_node_or_null("Scroll/Sections/CliRow")
+	if cli_row != null:
+		var save := Button.new()
+		save.text = "Save"
+		save.theme_type_variation = &"FilledButton"
+		save.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		save.tooltip_text = "Save this blazium-cli location (leave the box empty to find it automatically)"
+		save.pressed.connect(func(): _on_cli_submitted(cli_path_edit.text))
+		cli_row.add_child(save)
+	cli_path_edit.tooltip_text = "Press Enter or Save to apply. Leave empty to find blazium-cli automatically."
+	install_path_edit.tooltip_text = "Press Save to apply. Editors you already installed are moved there."
+	install_path_edit.text_submitted.connect(func(_t): _on_set_install())
+	_sync_anonymous_hint()
+	data_collection_check.toggled.connect(func(_on): _sync_anonymous_hint())
+
+
+func _sync_anonymous_hint() -> void:
+	anonymous_check.tooltip_text = "Turn on crash reports first" if anonymous_check.disabled \
+		else "Send reports without your Blazium Games account name"
 
 
 func _build_extra_sections() -> void:
@@ -71,7 +105,7 @@ func _build_extra_sections() -> void:
 	var acc_sep := HSeparator.new()
 	sections.add_child(acc_sep)
 	var acc_hdr := Label.new()
-	acc_hdr.text = "Blazium Games Account (Optional)"
+	acc_hdr.text = "Blazium Games account (optional)"
 	acc_hdr.theme_type_variation = &"SmallHeaderLabel"
 	sections.add_child(acc_hdr)
 	_account_label = Label.new()
@@ -96,7 +130,7 @@ func _build_extra_sections() -> void:
 	var diag_sep := HSeparator.new()
 	sections.add_child(diag_sep)
 	var diag_hdr := Label.new()
-	diag_hdr.text = "Diagnostics, Repair & Component Versions"
+	diag_hdr.text = "Troubleshooting"
 	diag_hdr.theme_type_variation = &"SmallHeaderLabel"
 	sections.add_child(diag_hdr)
 	_about_label = Label.new()

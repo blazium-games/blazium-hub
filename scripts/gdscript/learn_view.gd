@@ -45,10 +45,14 @@ func _build_ui() -> void:
 	var ai_row := HFlowContainer.new()
 	ai_row.add_theme_constant_override("h_separation", 12)
 	ai_row.add_theme_constant_override("v_separation", 6)
+	var scope_lbl := Label.new()
+	scope_lbl.text = "Install for"
+	ai_row.add_child(scope_lbl)
 	_scope_option = OptionButton.new()
 	_scope_option.fit_to_longest_item = false
-	_scope_option.add_item("Global (~/)")
-	_scope_option.add_item("Current Project")
+	_scope_option.tooltip_text = "All my projects: installs into your home folder (~/).\nThis project only: installs into the current project's folder."
+	_scope_option.add_item("All my projects")
+	_scope_option.add_item("This project only")
 	ai_row.add_child(_scope_option)
 
 	for pair in [["claude", "Claude Code"], ["cursor", "Cursor"], ["codex", "Codex CLI"], ["grok", "Grok"]]:
@@ -101,7 +105,16 @@ func _build_ui() -> void:
 	_docs_results = ItemList.new()
 	_docs_results.custom_minimum_size = Vector2(0, 180)
 	_docs_results.item_activated.connect(_on_doc_activated)
+	# Results are links: one click opens them.
+	_docs_results.item_clicked.connect(func(idx: int, _pos: Vector2, button: int):
+		if button == MOUSE_BUTTON_LEFT:
+			_on_doc_activated(idx))
 	_body.add_child(_docs_results)
+	var docs_hint := Label.new()
+	docs_hint.text = "Click a result to open it in your browser."
+	docs_hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.62))
+	docs_hint.add_theme_font_size_override("font_size", 13)
+	_body.add_child(docs_hint)
 
 	# 3. Quick-Start Guides & Examples
 	var guides_hdr := Label.new()
@@ -212,8 +225,10 @@ func _filter_docs(query: String) -> void:
 		var u := str(entry["url"])
 		if not q.is_empty() and not t.to_lower().contains(q) and not u.to_lower().contains(q):
 			continue
-		var idx := _docs_results.add_item("%s  —  %s" % [t, u])
+		var host := u.trim_prefix("https://").get_slice("/", 0)
+		var idx := _docs_results.add_item("%s      %s" % [t, host])
 		_docs_results.set_item_metadata(idx, u)
+		_docs_results.set_item_tooltip(idx, "Open %s in your browser" % u)
 
 
 func _on_doc_activated(idx: int) -> void:

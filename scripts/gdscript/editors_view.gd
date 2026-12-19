@@ -42,9 +42,23 @@ var _doctor_dialog: ConfirmationDialog = null
 var _doctor_text: TextEdit = null
 
 
+## Column titles read as headings, and the action buttons say what to do first.
+func _style_column_headers() -> void:
+	for lbl in [get_node_or_null("Split/InstalledCol/InstalledLabel"), available_label]:
+		if lbl is Label:
+			lbl.add_theme_font_override("font", preload("res://assets/DMSans-ExtraBold.ttf"))
+			lbl.add_theme_font_size_override("font_size", 17)
+	for b in [uninstall_btn, install_btn]:
+		b.clip_text = true
+		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		b.custom_minimum_size.x = 120
+	_update_buttons()
+
+
 func _ready() -> void:
 	if HubSelfTest != null and HubSelfTest.active:
 		return
+	_style_column_headers()
 	channel_option.clear()
 	channel_option.add_item("Stable", 0)
 	channel_option.add_item("Preview", 1)
@@ -263,13 +277,13 @@ func _update_buttons() -> void:
 		var meta: Dictionary = installed_list.get_item_metadata(inst_sel[0])
 		uninstall_btn.text = "Uninstall %s" % str(meta.get("version", ""))
 	else:
-		uninstall_btn.text = "Uninstall"
+		uninstall_btn.text = "Pick an installed version to uninstall"
 	var av_sel := available_list.get_selected_items()
 	install_btn.disabled = _busy or av_sel.is_empty()
 	if not av_sel.is_empty():
 		install_btn.text = "Install %s" % str(available_list.get_item_metadata(av_sel[0]))
 	else:
-		install_btn.text = "Install"
+		install_btn.text = "Pick a version to install"
 
 
 func _load_available() -> void:

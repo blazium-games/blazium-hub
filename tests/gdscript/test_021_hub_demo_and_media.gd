@@ -79,7 +79,8 @@ func test_021_dashboard_helpers() -> void:
 	assert_eq(DashboardView.list_from("nope", "builds").size(), 0)
 	assert_eq(DashboardView.human_size(48 * 1024 * 1024), "48.0 MB")
 	assert_eq(DashboardView.human_size(0), "")
-	assert_eq(DashboardView.pretty_key("daily_active_users"), "Daily Active Users")
+	assert_eq(DashboardView.pretty_key("daily_active_users"), "Daily active players")
+	assert_eq(DashboardView.pretty_key("some_new_metric"), "Some New Metric")
 
 
 func test_021_detail_window_helpers() -> void:

@@ -99,6 +99,24 @@ func _ready() -> void:
 	blazium_version_button.icon = EDIT_ICON
 	blazium_version_button.add_theme_constant_override("icon_max_width", 14)
 	blazium_version_button.add_theme_constant_override("h_separation", 6)
+	# A quiet outlined chip, so it reads as something you can click.
+	var chip := StyleBoxFlat.new()
+	chip.bg_color = Color(1, 1, 1, 0.04)
+	chip.border_color = Color(1, 1, 1, 0.18)
+	chip.set_border_width_all(1)
+	chip.set_corner_radius_all(8)
+	chip.content_margin_left = 10
+	chip.content_margin_right = 8
+	chip.content_margin_top = 4
+	chip.content_margin_bottom = 4
+	var chip_hover := chip.duplicate()
+	chip_hover.bg_color = Color(0.75, 0.48, 0.88, 0.18)
+	chip_hover.border_color = Color(0.75, 0.48, 0.88, 0.9)
+	for st in ["normal", "focus"]:
+		blazium_version_button.add_theme_stylebox_override(st, chip)
+	for st in ["hover", "pressed", "hover_pressed"]:
+		blazium_version_button.add_theme_stylebox_override(st, chip_hover)
+	blazium_version_button.flat = false
 	get_viewport().gui_focus_changed.connect(_on_gui_focus_changed)
 	project_name = project_name
 	project_path = project_path
@@ -142,8 +160,8 @@ func _ensure_meta_row() -> void:
 	_meta_row = HBoxContainer.new()
 	_meta_row.add_theme_constant_override("separation", 8)
 	_meta_label = Label.new()
-	_meta_label.add_theme_font_size_override("font_size", 12)
-	_meta_label.add_theme_color_override("font_color", Color(0.85, 0.85, 0.92, 0.78))
+	_meta_label.add_theme_font_size_override("font_size", 13)
+	_meta_label.add_theme_color_override("font_color", Color(0.85, 0.85, 0.92, 0.85))
 	_meta_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_meta_label.clip_text = true
 	_meta_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -300,7 +318,7 @@ func _refresh_meta_row() -> void:
 		parts.append("Missing folder")
 		_meta_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45, 0.95))
 	else:
-		_meta_label.add_theme_color_override("font_color", Color(0.85, 0.85, 0.92, 0.78))
+		_meta_label.add_theme_color_override("font_color", Color(0.85, 0.85, 0.92, 0.85))
 	if not last_opened.is_empty():
 		parts.append("Opened %s" % last_opened.substr(0, 10))
 	if not git_branch.is_empty():

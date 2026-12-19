@@ -15,7 +15,8 @@ var _presets: Array[Dictionary] = []
 
 var _project_option: OptionButton
 var _status_label: Label
-var _preflight_label: Label
+var _preflight_label: RichTextLabel
+var _promote_btn: Button
 var _presets_list: ItemList
 var _channel_option: OptionButton
 var _changelog_edit: TextEdit
@@ -81,13 +82,20 @@ func _build_ui() -> void:
 	bg_tab.add_theme_constant_override("separation", 8)
 	bg_scroll.add_child(bg_tab)
 
-	_preflight_label = Label.new()
-	_preflight_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bg_tab.add_child(_step_label("1. Before you publish"))
+	_preflight_label = RichTextLabel.new()
+	_preflight_label.bbcode_enabled = true
+	_preflight_label.fit_content = true
+	_preflight_label.scroll_active = false
+	_preflight_label.add_theme_constant_override("line_separation", 6)
+	_preflight_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bg_tab.add_child(_preflight_label)
 
+	bg_tab.add_child(_step_label("2. What to build"))
 	var preset_hdr := Label.new()
-	preset_hdr.text = "Export presets to build (pick one or more)"
+	preset_hdr.text = "Pick one or more export presets. Hold Ctrl to pick several."
 	preset_hdr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	preset_hdr.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
 	bg_tab.add_child(preset_hdr)
 	_presets_list = ItemList.new()
 	_presets_list.select_mode = ItemList.SELECT_MULTI
@@ -98,7 +106,8 @@ func _build_ui() -> void:
 	opts_row.add_theme_constant_override("h_separation", 8)
 	opts_row.add_theme_constant_override("v_separation", 6)
 	var ch_lbl := Label.new()
-	ch_lbl.text = "Channel"
+	ch_lbl.text = "Release to channel"
+	ch_lbl.tooltip_text = "default is what players get. beta, alpha and nightly are opt-in."
 	opts_row.add_child(ch_lbl)
 	_channel_option = OptionButton.new()
 	for ch in ["default", "beta", "alpha", "nightly"]:
@@ -111,14 +120,17 @@ func _build_ui() -> void:
 	opts_row.add_child(_symbols_check)
 	bg_tab.add_child(opts_row)
 
+	bg_tab.add_child(_step_label("3. Release details"))
+	bg_tab.move_child(opts_row, bg_tab.get_child_count() - 1)
 	var cl_lbl := Label.new()
-	cl_lbl.text = "Release notes (optional)"
+	cl_lbl.text = "Release notes (optional, players see these)"
 	bg_tab.add_child(cl_lbl)
 	_changelog_edit = TextEdit.new()
 	_changelog_edit.custom_minimum_size = Vector2(0, 65)
 	_changelog_edit.placeholder_text = "- Fixed crash on startup\n- Added new level"
 	bg_tab.add_child(_changelog_edit)
 
+	bg_tab.add_child(_step_label("4. Publish"))
 	var actions := HFlowContainer.new()
 	actions.add_theme_constant_override("h_separation", 8)
 	actions.add_theme_constant_override("v_separation", 6)
@@ -135,22 +147,31 @@ func _build_ui() -> void:
 	scan_btn.text = "Check virus scan"
 	scan_btn.pressed.connect(_on_check_scans)
 	actions.add_child(scan_btn)
-	var promote_btn := Button.new()
-	promote_btn.text = "Promote selected build"
-	promote_btn.pressed.connect(_on_promote_selected)
-	actions.add_child(promote_btn)
-	var rollback_btn := Button.new()
-	rollback_btn.text = "Roll back channel"
-	rollback_btn.pressed.connect(_on_rollback_channel)
-	actions.add_child(rollback_btn)
 	bg_tab.add_child(actions)
 
-	var hist_lbl := Label.new()
-	hist_lbl.text = "Recent builds"
-	bg_tab.add_child(hist_lbl)
+	bg_tab.add_child(_step_label("Recent builds"))
+	var hist_hint := Label.new()
+	hist_hint.text = "Pick a build to put it live on the channel above, or roll the channel back to its previous build."
+	hist_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hist_hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
+	bg_tab.add_child(hist_hint)
 	_builds_list = ItemList.new()
 	_builds_list.custom_minimum_size = Vector2(0, 80)
+	_builds_list.item_selected.connect(func(_i): _update_release_buttons())
 	bg_tab.add_child(_builds_list)
+	var release_row := HFlowContainer.new()
+	release_row.add_theme_constant_override("h_separation", 8)
+	_promote_btn = Button.new()
+	_promote_btn.text = "Put selected build live"
+	_promote_btn.pressed.connect(_on_promote_selected)
+	release_row.add_child(_promote_btn)
+	var rollback_btn := Button.new()
+	rollback_btn.text = "Roll back channel"
+	rollback_btn.tooltip_text = "Put the channel's previous build back live"
+	rollback_btn.pressed.connect(_on_rollback_channel)
+	release_row.add_child(rollback_btn)
+	bg_tab.add_child(release_row)
+	_update_release_buttons()
 
 	_output_log = TextEdit.new()
 	_output_log.editable = false
@@ -280,7 +301,43 @@ func _run_preflight() -> void:
 			var ldata: Variant = lint.get("data", {})
 			var errs: Array = ldata.get("errors", []) if typeof(ldata) == TYPE_DICTIONARY else []
 			checks.append("OK: store page passes its checks" if errs.is_empty() else "Needs work: %d store page problem(s), see Overview" % errs.size())
-	_preflight_label.text = "Before you publish\n" + "\n".join(checks)
+	_preflight_label.text = preflight_bbcode(checks)
+
+
+func _step_label(text: String) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_override("font", preload("res://assets/DMSans-ExtraBold.ttf"))
+	l.add_theme_font_size_override("font_size", 17)
+	return l
+
+
+func _update_release_buttons() -> void:
+	if _promote_btn == null:
+		return
+	var has_sel := not _builds_list.get_selected_items().is_empty()
+	_promote_btn.disabled = not has_sel
+	_promote_btn.tooltip_text = "Make this build what players on the channel get" if has_sel else "Pick a build in the list first"
+
+
+## "OK: ..." / "Needs work: ..." / "Optional: ..." lines as colored, readable rows.
+static func preflight_bbcode(checks: Array) -> String:
+	var rows := PackedStringArray()
+	for c in checks:
+		var line := str(c)
+		var tag := "[color=#ffffffa8]•[/color]"
+		var text := line
+		if line.begins_with("OK: "):
+			tag = "[color=#6bd98c][b]Ready[/b][/color]"
+			text = line.trim_prefix("OK: ")
+		elif line.begins_with("Needs work: "):
+			tag = "[color=#f5a047][b]To do[/b][/color]"
+			text = line.trim_prefix("Needs work: ")
+		elif line.begins_with("Optional: "):
+			tag = "[color=#ffffff8c][b]Optional[/b][/color]"
+			text = line.trim_prefix("Optional: ")
+		rows.append("%s   %s" % [tag, text.replace("[", "[lb]")])
+	return "\n".join(rows)
 
 
 func _load_builds() -> void:
@@ -298,8 +355,9 @@ func _load_builds() -> void:
 		var bid := str(b.get("uid", b.get("id", "")))
 		var ver := str(b.get("version", bid))
 		var st := str(b.get("status", b.get("scan_status", "")))
-		var idx := _builds_list.add_item("%s  [%s]" % [ver, st])
+		var idx := _builds_list.add_item("%s   ·   %s" % [ver, st if not st.is_empty() else "status unknown"])
 		_builds_list.set_item_metadata(idx, bid)
+	_update_release_buttons()
 
 
 func _append_log(line: String) -> void:
