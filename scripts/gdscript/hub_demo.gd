@@ -8,14 +8,19 @@ extends Node
 ##
 ## Optional: `--demo-tour=<folder>` walks every page at several window sizes,
 ## saves a PNG of each into <folder>, prints a layout report, and quits.
+##
+## Optional: `--demo-showcase=signed_out|signed_in` plays a scripted walk through
+## the Hub for screen recordings (add `--write-movie <file.avi>` to record it).
 
 const FLAG := "--demo"
 const TOUR_FLAG := "--demo-tour="
+const SHOWCASE_FLAG := "--demo-showcase="
 const SETTINGS_PATH := "user://demo/hub_settings.cfg"
 const PROJECTS_DIR := "user://demo/projects"
 
 var active: bool = false
 var tour_dir: String = ""
+var showcase: String = ""
 
 var _profile := {
 	"user_id": 4242,
@@ -53,7 +58,7 @@ static func cmdline_has_demo(args: PackedStringArray = PackedStringArray()) -> b
 		all = OS.get_cmdline_user_args()
 		all.append_array(OS.get_cmdline_args())
 	for a in all:
-		if str(a) == FLAG or str(a).begins_with(TOUR_FLAG):
+		if str(a) == FLAG or str(a).begins_with(TOUR_FLAG) or str(a).begins_with(SHOWCASE_FLAG):
 			return true
 	return OS.get_environment("BLAZIUM_HUB_DEMO") == "1"
 
@@ -70,6 +75,18 @@ static func cmdline_tour_dir(args: PackedStringArray = PackedStringArray()) -> S
 	return ""
 
 
+static func cmdline_showcase(args: PackedStringArray = PackedStringArray()) -> String:
+	var all := args
+	if all.is_empty():
+		all = OS.get_cmdline_user_args()
+		all.append_array(OS.get_cmdline_args())
+	for a in all:
+		var s := str(a)
+		if s.begins_with(SHOWCASE_FLAG):
+			return "signed_in" if s.substr(SHOWCASE_FLAG.length()).strip_edges() == "signed_in" else "signed_out"
+	return ""
+
+
 func _init() -> void:
 	# Decided in _init so later autoloads (settings, session) see it in their _ready.
 	if OS.get_environment("HUB_AUTOWORK") == "1":
@@ -79,6 +96,7 @@ func _init() -> void:
 			return
 	active = cmdline_has_demo()
 	tour_dir = cmdline_tour_dir()
+	showcase = cmdline_showcase()
 
 
 func _ready() -> void:

@@ -8,6 +8,7 @@ const AddonsViewScript := preload("res://scripts/gdscript/addons_view.gd")
 const ConnectGamesWizardScript := preload("res://scripts/gdscript/connect_games_wizard.gd")
 const BugReportDialogScript := preload("res://scripts/gdscript/bug_report_dialog.gd")
 const DemoTourScript := preload("res://scripts/gdscript/demo_tour.gd")
+const DemoShowcaseScript := preload("res://scripts/gdscript/demo_showcase.gd")
 const NAV_FONT := preload("res://assets/DMSans-ExtraBold.ttf")
 const SETTINGS_ICON := preload("res://assets/icons/settings.svg")
 const CHEVRON_ICON := preload("res://assets/icons/chevron_down.svg")
@@ -117,6 +118,10 @@ func _ready() -> void:
 			var tour: Node = DemoTourScript.new()
 			add_child(tour)
 			tour.call_deferred("run", self, str(demo.tour_dir))
+		elif demo != null and not str(demo.showcase).is_empty():
+			var show: Node = DemoShowcaseScript.new()
+			add_child(show)
+			show.call_deferred("run", self, str(demo.showcase))
 
 
 func _is_demo() -> bool:

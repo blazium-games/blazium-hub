@@ -156,7 +156,7 @@ func _demo_login() -> void:
 	_set_login_state(1, "")
 	await get_tree().create_timer(0.5).timeout
 	_set_login_state(2, "")
-	await get_tree().create_timer(1.0).timeout
+	await get_tree().create_timer(2.0).timeout
 	if login_state != 2:
 		return
 	_jwt = "demo"

@@ -53,6 +53,8 @@ How this engine differs from Godot, Redot, Unity, and Unreal is in the [engine R
 
 `--demo-tour=<folder>` adds an automatic pass: every page and Dashboard section at 800x520, 1100x720, 1366x768 and 1920x1080, a PNG of each in `<folder>`, and `layout_report.txt` listing any control wider or taller than the window (exit code 2 when something overflows).
 
+`--demo-showcase=signed_out` or `--demo-showcase=signed_in` plays a scripted walk through the Hub with an on-screen cursor and captions, then quits. To record it, run the editor with Movie Maker: `--resolution 1280x720 --fixed-fps 30 --write-movie <file.avi> -- --demo --demo-showcase=signed_in`.
+
 ## Input hardening
 
 Untrusted ingress (CDN, News BBCode/`hosts`, SingleInstance IPC, `hub_remote.json`, CLI JSON, URIs, settings paths) goes through [`scripts/gdscript/hub_sanitize.gd`](scripts/gdscript/hub_sanitize.gd):
