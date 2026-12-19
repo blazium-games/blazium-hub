@@ -39,6 +39,7 @@ func _ready() -> void:
 	var game_row := HBoxContainer.new()
 	game_row.add_theme_constant_override("separation", 8)
 	_game_option = OptionButton.new()
+	_game_option.fit_to_longest_item = false
 	_game_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	game_row.add_child(_game_option)
 	_refresh_btn = Button.new()

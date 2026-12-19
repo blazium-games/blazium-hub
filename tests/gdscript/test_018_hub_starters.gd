@@ -178,13 +178,14 @@ func test_018_thumb_helpers() -> void:
 
 func test_018_templates_page_wired() -> void:
 	var main_src := FileAccess.get_file_as_string("res://scenes/main.tscn")
-	assert_true(main_src.contains("NavTemplates"), "Templates nav button")
+	var main_gd := FileAccess.get_file_as_string("res://scripts/gdscript/main.gd")
+	assert_true(main_gd.contains("[Page.TEMPLATES, \"Templates\""), "Templates nav button")
 	assert_true(main_src.contains("res://scenes/views/templates.tscn"), "Templates page in main")
 	var view := FileAccess.get_file_as_string("res://scripts/gdscript/templates_view.gd")
 	assert_true(view.contains("CdnClient.starters_catalog"), "catalog from the CDN client")
 	assert_true(view.contains("HubCli.starters_download_async"), "download through blazium-cli")
 	assert_true(view.contains("HubCli.projects_add_async"), "registers the new project")
-	assert_true(view.contains("load_png_from_buffer"), "PNG-only thumbnails")
+	assert_true(view.contains("MediaCache.load_cached") and view.contains("MediaCache.fetch"), "cached thumbnails")
 	assert_eq(CdnClient.starters_catalog_path(), "/starters/starters.json")
 	assert_true(ResourceLoader.load("res://scenes/views/templates.tscn") != null, "templates scene loads")
 

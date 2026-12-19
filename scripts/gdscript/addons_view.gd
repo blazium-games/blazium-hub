@@ -22,11 +22,13 @@ func _ready() -> void:
 
 
 func _build_ui() -> void:
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 8)
+	var top := HFlowContainer.new()
+	top.add_theme_constant_override("h_separation", 8)
+	top.add_theme_constant_override("v_separation", 6)
 	_search_edit = LineEdit.new()
 	_search_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_search_edit.placeholder_text = "Search Blazium & community add-ons…"
+	_search_edit.custom_minimum_size = Vector2(240, 0)
 	_search_edit.text_changed.connect(func(_t): _render_list())
 	top.add_child(_search_edit)
 
@@ -43,21 +45,24 @@ func _build_ui() -> void:
 	top.add_child(refresh_btn)
 	add_child(top)
 
-	var proj_row := HBoxContainer.new()
-	proj_row.add_theme_constant_override("separation", 8)
+	var proj_row := HFlowContainer.new()
+	proj_row.add_theme_constant_override("h_separation", 8)
+	proj_row.add_theme_constant_override("v_separation", 6)
 	var plbl := Label.new()
-	plbl.text = "Target Project:"
+	plbl.text = "Project"
 	proj_row.add_child(plbl)
 	_project_option = OptionButton.new()
+	_project_option.fit_to_longest_item = false
+	_project_option.custom_minimum_size = Vector2(200, 0)
 	_project_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	proj_row.add_child(_project_option)
 	var install_btn := Button.new()
-	install_btn.text = "Install / Update to Project"
+	install_btn.text = "Install or update"
 	install_btn.theme_type_variation = &"FilledButton"
 	install_btn.pressed.connect(_on_install_selected)
 	proj_row.add_child(install_btn)
 	var remove_btn := Button.new()
-	remove_btn.text = "Remove from Project"
+	remove_btn.text = "Remove"
 	remove_btn.pressed.connect(_on_remove_selected)
 	proj_row.add_child(remove_btn)
 	add_child(proj_row)
@@ -68,6 +73,7 @@ func _build_ui() -> void:
 
 	_status_label = Label.new()
 	_status_label.text = "Browse Blazium first-party and community add-ons."
+	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(_status_label)
 
 
@@ -149,8 +155,9 @@ func _refresh_projects() -> void:
 		if typeof(p) != TYPE_DICTIONARY:
 			continue
 		var path := str(p.get("path", ""))
-		_project_option.add_item("%s — %s" % [str(p.get("name", path.get_file())), path])
+		_project_option.add_item(str(p.get("name", path.get_file())))
 		_project_option.set_item_metadata(_project_option.item_count - 1, path)
+		_project_option.set_item_tooltip(_project_option.item_count - 1, path)
 
 
 func _render_list() -> void:

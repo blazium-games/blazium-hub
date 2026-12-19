@@ -12,11 +12,15 @@ static func slug_from_link(link: String) -> String:
 	if trimmed.is_empty():
 		return ""
 	# https://cdn.blazium.app/articles/{slug}/meta.json
+	# https://blazium.games/blog/{slug} (Blazium Games posts; content lives on cdn.blazium.online)
 	var marker := "/articles/"
 	var idx := trimmed.find(marker)
+	if idx < 0 and (trimmed.begins_with("https://blazium.games/blog/") or trimmed.begins_with("https://www.blazium.games/blog/")):
+		marker = "/blog/"
+		idx = trimmed.find(marker)
 	if idx < 0:
 		return ""
-	var rest := trimmed.substr(idx + marker.length())
+	var rest := trimmed.substr(idx + marker.length()).split("?")[0].split("#")[0]
 	var slash := rest.find("/")
 	var slug := ""
 	if slash <= 0:
@@ -157,6 +161,8 @@ static func read_cache() -> Array:
 			"guid": str(entry.get("guid", "")).strip_edges(),
 			"cover": "",
 			"slug": slug,
+			"source": "games" if str(entry.get("source", "")) == "games" else "engine",
+			"is_jam": bool(entry.get("is_jam", false)),
 		}
 		if cleaned["title"].is_empty():
 			continue
@@ -187,6 +193,25 @@ static func write_cache(items: Array) -> void:
 	if f == null:
 		return
 	f.store_string(JSON.stringify(payload))
+
+
+## Where an article's meta.json / content.bbcode live: Blazium Games posts are on
+## cdn.blazium.online, engine articles on cdn.blazium.app.
+static func article_base_url(item: Dictionary) -> String:
+	if str(item.get("source", "")) == "games":
+		return "https://cdn.blazium.online"
+	var cover := str(item.get("cover", ""))
+	if cover.begins_with("https://cdn.blazium.online/"):
+		return "https://cdn.blazium.online"
+	return "https://cdn.blazium.app"
+
+
+## "Tue, 13 Oct 2026 12:00:00 GMT" -> "13 Oct 2026".
+static func short_date(pub_date: String) -> String:
+	var parts := pub_date.strip_edges().split(" ", false)
+	if parts.size() >= 4 and parts[0].ends_with(","):
+		return "%s %s %s" % [parts[1], parts[2], parts[3]]
+	return HubSanitize.clamp_text(pub_date.strip_edges(), 40)
 
 
 static func format_pub_date(pub_date: String) -> String:

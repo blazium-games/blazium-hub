@@ -128,6 +128,9 @@ func _ensure_meta_row() -> void:
 	_meta_label = Label.new()
 	_meta_label.add_theme_font_size_override("font_size", 12)
 	_meta_label.add_theme_color_override("font_color", Color(0.85, 0.85, 0.92, 0.78))
+	_meta_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_meta_label.clip_text = true
+	_meta_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_meta_row.add_child(_meta_label)
 	_locate_btn = Button.new()
 	_locate_btn.text = "Locate Folder…"

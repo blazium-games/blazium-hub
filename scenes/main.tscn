@@ -1,10 +1,9 @@
-[gd_scene load_steps=27 format=3 uid="uid://cy2ibvtgps8sx"]
+[gd_scene load_steps=24 format=3 uid="uid://cy2ibvtgps8sx"]
 
 [ext_resource type="Script" uid="uid://smaced30rdjb" path="res://scripts/gdscript/main.gd" id="1"]
 [ext_resource type="PackedScene" uid="uid://c5co428sgius1" path="res://scenes/views/projects.tscn" id="2"]
 [ext_resource type="Texture2D" uid="uid://c0uup1xevqtvg" path="res://small_icon.svg" id="2_tbgi4"]
 [ext_resource type="PackedScene" uid="uid://c3vb23b8qjbvk" path="res://scenes/views/editors.tscn" id="3"]
-[ext_resource type="FontFile" uid="uid://b612u8fpchism" path="res://assets/DMSans-ExtraBold.ttf" id="3_o6xl0"]
 [ext_resource type="PackedScene" uid="uid://biw56b4kc51k8" path="res://scenes/views/settings.tscn" id="4"]
 [ext_resource type="PackedScene" uid="uid://w0o3j34apve0" path="res://scenes/views/news.tscn" id="5"]
 [ext_resource type="Texture2D" uid="uid://bckonu3d7gp0" path="res://assets/icons/discord.svg" id="8_tipki"]
@@ -33,25 +32,6 @@ cellular_distance_function = 1
 seamless = true
 color_ramp = SubResource("Gradient_o6xl0")
 noise = SubResource("FastNoiseLite_tipki")
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_o6xl0"]
-content_margin_left = 8.0
-content_margin_top = 8.0
-content_margin_right = 8.0
-content_margin_bottom = 8.0
-bg_color = Color(0.266667, 0.164706, 0.411765, 1)
-draw_center = false
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(1, 1, 1, 1)
-corner_radius_top_left = 10
-corner_radius_top_right = 10
-corner_radius_bottom_right = 10
-corner_radius_bottom_left = 10
-
-[sub_resource type="ButtonGroup" id="ButtonGroup_tbgi4"]
 
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_jyhfs"]
 
@@ -108,106 +88,51 @@ texture = SubResource("NoiseTexture2D_85g3d")
 layout_mode = 2
 theme_override_constants/separation = 0
 
-[node name="PanelContainer" type="MarginContainer" parent="PanelContainer/Root"]
+[node name="Header" type="MarginContainer" parent="PanelContainer/Root"]
 layout_mode = 2
-theme_override_constants/margin_left = 10
-theme_override_constants/margin_top = 10
-theme_override_constants/margin_right = 10
-theme_override_constants/margin_bottom = 10
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 4
 
-[node name="HBoxContainer" type="HBoxContainer" parent="PanelContainer/Root/PanelContainer"]
+[node name="HeaderRow" type="HBoxContainer" parent="PanelContainer/Root/Header"]
+unique_name_in_owner = true
 layout_mode = 2
+theme_override_constants/separation = 4
 
-[node name="Control" type="Control" parent="PanelContainer/Root/PanelContainer/HBoxContainer"]
-layout_mode = 2
-
-[node name="SmallIcon" type="TextureRect" parent="PanelContainer/Root/PanelContainer/HBoxContainer"]
+[node name="SmallIcon" type="TextureRect" parent="PanelContainer/Root/Header/HeaderRow"]
 layout_mode = 2
 size_flags_horizontal = 4
 size_flags_vertical = 4
 texture = ExtResource("2_tbgi4")
 
-[node name="Brand2" type="Label" parent="PanelContainer/Root/PanelContainer/HBoxContainer"]
+[node name="BrandLabel" type="Label" parent="PanelContainer/Root/Header/HeaderRow"]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
 theme_type_variation = &"SmallHeaderLabel"
-text = " Blazium Hub "
+text = " Blazium Hub"
 vertical_alignment = 1
 
-[node name="TopButtons" type="HBoxContainer" parent="PanelContainer/Root/PanelContainer"]
+[node name="BrandGap" type="Control" parent="PanelContainer/Root/Header/HeaderRow"]
+custom_minimum_size = Vector2(12, 0)
+layout_mode = 2
+
+[node name="NavBar" type="HBoxContainer" parent="PanelContainer/Root/Header/HeaderRow"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-alignment = 1
+theme_override_constants/separation = 2
 
-[node name="NavProjects" type="Button" parent="PanelContainer/Root/PanelContainer/TopButtons"]
+[node name="RightBar" type="HBoxContainer" parent="PanelContainer/Root/Header/HeaderRow"]
 unique_name_in_owner = true
 layout_mode = 2
-mouse_default_cursor_shape = 2
-theme_override_colors/font_hover_color = Color(0.752941, 0.482353, 0.878431, 1)
-theme_override_colors/font_focus_color = Color(0.752941, 0.482353, 0.878431, 1)
-theme_override_fonts/font = ExtResource("3_o6xl0")
-theme_override_font_sizes/font_size = 20
-theme_override_styles/focus = SubResource("StyleBoxFlat_o6xl0")
-toggle_mode = true
-button_group = SubResource("ButtonGroup_tbgi4")
-text = "Projects"
-flat = true
+theme_override_constants/separation = 6
 
-[node name="NavTemplates" type="Button" parent="PanelContainer/Root/PanelContainer/TopButtons"]
-unique_name_in_owner = true
+[node name="HeaderLine" type="ColorRect" parent="PanelContainer/Root"]
+custom_minimum_size = Vector2(0, 1)
 layout_mode = 2
-mouse_default_cursor_shape = 2
-theme_override_colors/font_hover_color = Color(0.752941, 0.482353, 0.878431, 1)
-theme_override_colors/font_focus_color = Color(0.752941, 0.482353, 0.878431, 1)
-theme_override_fonts/font = ExtResource("3_o6xl0")
-theme_override_font_sizes/font_size = 20
-theme_override_styles/focus = SubResource("StyleBoxFlat_o6xl0")
-toggle_mode = true
-button_group = SubResource("ButtonGroup_tbgi4")
-text = "Templates"
-flat = true
-
-[node name="NavEditors" type="Button" parent="PanelContainer/Root/PanelContainer/TopButtons"]
-unique_name_in_owner = true
-layout_mode = 2
-mouse_default_cursor_shape = 2
-theme_override_colors/font_hover_color = Color(0.752941, 0.482353, 0.878431, 1)
-theme_override_colors/font_focus_color = Color(0.752941, 0.482353, 0.878431, 1)
-theme_override_fonts/font = ExtResource("3_o6xl0")
-theme_override_font_sizes/font_size = 20
-theme_override_styles/focus = SubResource("StyleBoxFlat_o6xl0")
-toggle_mode = true
-button_group = SubResource("ButtonGroup_tbgi4")
-text = "Editors"
-flat = true
-
-[node name="NavNews" type="Button" parent="PanelContainer/Root/PanelContainer/TopButtons"]
-unique_name_in_owner = true
-layout_mode = 2
-mouse_default_cursor_shape = 2
-theme_override_colors/font_hover_color = Color(0.752941, 0.482353, 0.878431, 1)
-theme_override_colors/font_focus_color = Color(0.752941, 0.482353, 0.878431, 1)
-theme_override_fonts/font = ExtResource("3_o6xl0")
-theme_override_font_sizes/font_size = 20
-theme_override_styles/focus = SubResource("StyleBoxFlat_o6xl0")
-toggle_mode = true
-button_group = SubResource("ButtonGroup_tbgi4")
-text = "News"
-flat = true
-
-[node name="NavSettings" type="Button" parent="PanelContainer/Root/PanelContainer/TopButtons"]
-unique_name_in_owner = true
-layout_mode = 2
-mouse_default_cursor_shape = 2
-theme_override_colors/font_hover_color = Color(0.752941, 0.482353, 0.878431, 1)
-theme_override_colors/font_focus_color = Color(0.752941, 0.482353, 0.878431, 1)
-theme_override_fonts/font = ExtResource("3_o6xl0")
-theme_override_font_sizes/font_size = 20
-theme_override_styles/focus = SubResource("StyleBoxFlat_o6xl0")
-toggle_mode = true
-button_group = SubResource("ButtonGroup_tbgi4")
-text = "Settings"
-flat = true
+color = Color(1, 1, 1, 0.08)
 
 [node name="TopBar" type="HBoxContainer" parent="PanelContainer/Root"]
 layout_mode = 2

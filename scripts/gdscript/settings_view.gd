@@ -78,8 +78,9 @@ func _build_extra_sections() -> void:
 	_account_label.text = "Not signed in. Sign in to publish games, view crash reports, and access the Developer Dashboard."
 	_account_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sections.add_child(_account_label)
-	var acc_row := HBoxContainer.new()
-	acc_row.add_theme_constant_override("separation", 8)
+	var acc_row := HFlowContainer.new()
+	acc_row.add_theme_constant_override("h_separation", 8)
+	acc_row.add_theme_constant_override("v_separation", 6)
 	_account_sign_in_btn = Button.new()
 	_account_sign_in_btn.text = "Sign In to Blazium Games"
 	_account_sign_in_btn.pressed.connect(_on_account_sign_in)
@@ -101,8 +102,9 @@ func _build_extra_sections() -> void:
 	_about_label = Label.new()
 	_about_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sections.add_child(_about_label)
-	var diag_row := HBoxContainer.new()
-	diag_row.add_theme_constant_override("separation", 8)
+	var diag_row := HFlowContainer.new()
+	diag_row.add_theme_constant_override("h_separation", 8)
+	diag_row.add_theme_constant_override("v_separation", 6)
 	var repair_btn := Button.new()
 	repair_btn.text = "Run Health Check & Auto-Repair"
 	repair_btn.pressed.connect(_on_run_repair)

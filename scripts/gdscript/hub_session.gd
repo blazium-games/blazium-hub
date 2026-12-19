@@ -48,8 +48,17 @@ var _chauffeur_done: bool = false
 var _chauffeur_result: Dictionary = {}
 
 
+func _demo() -> Node:
+	if not is_inside_tree():
+		return null
+	var demo := get_node_or_null("/root/HubDemo")
+	return demo if demo != null and demo.active else null
+
+
 func _ready() -> void:
 	if HubSelfTest != null and HubSelfTest.active:
+		return
+	if _demo() != null:
 		return
 	if restore_session():
 		call_deferred("_verify_restored_session")
@@ -114,6 +123,9 @@ func open_external_url(url: String) -> bool:
 ## Starts the login.blazium.online WebSocket sign-in flow using hubLoginUID.
 func start_login() -> Error:
 	cancel_login()
+	if _demo() != null:
+		_demo_login()
+		return OK
 	login_url = ""
 	login_code = ""
 	login_verification_url = ""
@@ -135,6 +147,23 @@ func start_login() -> Error:
 		return err
 	_set_login_state(1, "")
 	return OK
+
+
+## Demo mode: walk through the same states as the real WebSocket sign-in.
+func _demo_login() -> void:
+	login_code = "BLZ-DEMO"
+	login_url = "https://login.blazium.online/demo"
+	_set_login_state(1, "")
+	await get_tree().create_timer(0.5).timeout
+	_set_login_state(2, "")
+	await get_tree().create_timer(1.0).timeout
+	if login_state != 2:
+		return
+	_jwt = "demo"
+	profile = _demo().profile()
+	offline_mode = false
+	_set_login_state(4, "")
+	authenticated.emit(profile.duplicate(true))
 
 
 func cancel_login() -> void:
@@ -264,6 +293,11 @@ func refresh_token_async() -> Dictionary:
 
 ## Performs an authenticated JSON request to api.blazium.online/api/v1<path>.
 func api_request_async(method: HTTPClient.Method, path: String, body: Variant = null) -> Dictionary:
+	if _demo() != null:
+		await get_tree().create_timer(0.15).timeout
+		if _jwt.is_empty():
+			return {"ok": false, "status": 401, "error": "Sign in to Blazium Games first"}
+		return _demo().api_response(method, path, body)
 	var req := HTTPRequest.new()
 	req.timeout = 20.0
 	add_child(req)
@@ -369,7 +403,7 @@ func _read_protected_file(file_name: String) -> String:
 
 
 func save_session() -> bool:
-	if _jwt.is_empty():
+	if _jwt.is_empty() or _demo() != null:
 		return false
 	var payload := JSON.stringify({"jwt": _jwt, "profile": profile})
 	if OS.get_name() == "Linux":
@@ -413,21 +447,24 @@ func clear_session(clear_deploy_keys: bool = false) -> void:
 	_jwt = ""
 	profile = {}
 	offline_mode = false
-	if OS.get_name() == "Linux":
-		OS.execute("secret-tool", PackedStringArray(["clear", "service", "blazium-hub", "account", "session"]))
-	var path := _secret_path(SESSION_FILE_NAME)
-	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(path)
-	if clear_deploy_keys:
-		var dk_path := _secret_path(DEPLOY_KEYS_FILE_NAME)
-		if FileAccess.file_exists(dk_path):
-			DirAccess.remove_absolute(dk_path)
+	# Demo mode never touches the real saved session or deploy keys.
+	if _demo() == null:
+		if OS.get_name() == "Linux":
+			OS.execute("secret-tool", PackedStringArray(["clear", "service", "blazium-hub", "account", "session"]))
+		var path := _secret_path(SESSION_FILE_NAME)
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
+		if clear_deploy_keys:
+			var dk_path := _secret_path(DEPLOY_KEYS_FILE_NAME)
+			if FileAccess.file_exists(dk_path):
+				DirAccess.remove_absolute(dk_path)
 	login_state = 0
 	login_state_changed.emit(0, "")
 	signed_out.emit()
 
-
 func save_deploy_key(game_uid: String, access_token: String, secret_key: String) -> bool:
+	if _demo() != null:
+		return true
 	var all := _load_all_deploy_keys()
 	all[game_uid.strip_edges()] = {
 		"access": access_token.strip_edges(),
@@ -488,6 +525,10 @@ static func resolve_chauffeur_bin() -> String:
 ## environment variables only (never CLI argv). Prefers per-game deploy key if stored,
 ## otherwise uses BLAZIUM_BEARER_TOKEN + BLAZIUM_GAME_UID.
 func publish_with_chauffeur_async(args: PackedStringArray, game_uid: String = "") -> Dictionary:
+	if _demo() != null:
+		await get_tree().create_timer(1.2).timeout
+		return {"ok": true, "exit_code": 0, "error": "",
+			"output": "[demo] chauffeur %s\n[demo] uploaded 3 files (142.6 MB) to %s" % [" ".join(args), game_uid]}
 	var dk := load_deploy_key(game_uid) if not game_uid.is_empty() else {}
 	var has_dk := not str(dk.get("access", "")).is_empty() and not str(dk.get("secret", "")).is_empty()
 	if not has_dk and _jwt.is_empty():

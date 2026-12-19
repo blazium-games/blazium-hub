@@ -82,7 +82,9 @@ func start_editor_download(version: String, channel: String = "release", templat
 
 
 func start_cli_download(id: String, label: String, cli_args: PackedStringArray) -> String:
-	var bin := HubCli.resolve_cli() if HubCli else ""
+	var demo := get_node_or_null("/root/HubDemo") if is_inside_tree() else null
+	var is_demo: bool = demo != null and demo.active
+	var bin := "demo" if is_demo else (HubCli.resolve_cli() if HubCli else "")
 	if bin.is_empty():
 		return ""
 	downloads[id] = {
@@ -97,10 +99,31 @@ func start_cli_download(id: String, label: String, cli_args: PackedStringArray) 
 		"error": "",
 	}
 	queue_changed.emit()
+	if is_demo:
+		_demo_download(id)
+		return id
 	var t := Thread.new()
 	_threads[id] = t
 	t.start(_download_worker.bind(id, bin, cli_args))
 	return id
+
+
+## Demo mode: fake a download so the progress UI can be checked without the CLI.
+func _demo_download(id: String) -> void:
+	var total := 180 * 1024 * 1024
+	var done := 0
+	while done < total:
+		await get_tree().create_timer(0.25).timeout
+		if not downloads.has(id) or str(downloads[id].get("state", "")) != "running":
+			return
+		done = mini(total, done + 9 * 1024 * 1024)
+		_mutex.lock()
+		_pending_events.append({"_kind": "progress", "id": id, "phase": "download",
+			"bytes_done": done, "bytes_total": total, "bps": 36.0 * 1024 * 1024})
+		_mutex.unlock()
+	_mutex.lock()
+	_pending_events.append({"_kind": "done", "id": id, "ok": true, "error": ""})
+	_mutex.unlock()
 
 
 func pause_download(id: String) -> void:
