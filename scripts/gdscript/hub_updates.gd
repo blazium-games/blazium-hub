@@ -146,6 +146,10 @@ func prompt_body(product: String, latest: String, current: String) -> String:
 func check_and_prompt(clear_session_dismissals: bool = false) -> void:
 	if _busy:
 		return
+	var demo := get_node_or_null("/root/HubDemo")
+	if demo != null and demo.active:
+		status_changed.emit("Demo mode: everything is up to date")
+		return
 	if clear_session_dismissals:
 		clear_dismissals()
 	_busy = true

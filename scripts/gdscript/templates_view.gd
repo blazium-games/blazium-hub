@@ -8,6 +8,13 @@ const HubSanitize := preload("res://scripts/gdscript/hub_sanitize.gd")
 const HubStarters := preload("res://scripts/gdscript/hub_starters.gd")
 const HubText := preload("res://scripts/gdscript/hub_text.gd")
 const TemplateCardScript := preload("res://scripts/gdscript/template_card.gd")
+const MediaCache := preload("res://scripts/gdscript/media_cache.gd")
+
+## Last good catalog, shown instantly on the next start while we check for changes.
+const CATALOG_CACHE := "user://cache/starters.json"
+## How long a catalog check counts as fresh before reopening the page checks again.
+const RECHECK_SEC := 600.0
+const IMAGE_FETCHES_AT_ONCE := 4
 
 const CARD_MIN_WIDTH := 290.0
 const CATEGORIES := [
@@ -62,6 +69,8 @@ var _textures: Dictionary = {}
 var _loaded := false
 var _loading := false
 var _thumbs_running := false
+var _catalog_text := ""
+var _last_check_msec := 0
 var _current: Dictionary = {}
 var _detail_placeholder: Control
 var _creating := false
@@ -110,10 +119,20 @@ func _ready() -> void:
 	_show_browse()
 
 
-## Called by main when the Templates tab is shown.
-func ensure_loaded() -> void:
+## Called by main at startup: fill the page quietly so it opens instantly.
+func preload_in_background() -> void:
 	if not _loaded and not _loading:
 		load_catalog(false)
+
+
+## Called by main when the Templates tab is shown.
+func ensure_loaded() -> void:
+	if _loading:
+		return
+	if not _loaded:
+		load_catalog(false)
+	elif Time.get_ticks_msec() - _last_check_msec > int(RECHECK_SEC * 1000.0):
+		load_catalog(true)
 
 
 func _set_status(msg: String) -> void:
@@ -134,6 +153,8 @@ func _hide_state() -> void:
 	grid_scroll.visible = true
 
 
+## Shows the saved catalog right away, then checks the CDN. The grid is only
+## rebuilt when the catalog actually changed; otherwise the page just keeps going.
 func load_catalog(force: bool) -> void:
 	if _loading:
 		return
@@ -141,30 +162,69 @@ func load_catalog(force: bool) -> void:
 		return
 	_loading = true
 	refresh_btn.disabled = true
+	if _entries.is_empty() and _apply_catalog_text(_read_cached_catalog()):
+		_set_status("%s · checking for new ones…" % HubText.plural(_entries.size(), "template"))
+		_load_thumbnails()
 	if _entries.is_empty():
 		_show_state("Loading templates…", "Fetching the latest list from the Blazium servers.", false)
-	_set_status("Loading templates…")
-	var data: Variant = await CdnClient.starters_catalog()
+		_set_status("Loading templates…")
+	var text := await CdnClient.fetch_text(CdnClient.starters_catalog_path(), true)
 	_loading = false
-	refresh_btn.disabled = false
-	if data == null:
+	_last_check_msec = Time.get_ticks_msec()
+	refresh_btn.disabled = _creating
+	if text.is_empty():
 		var raw := CdnClient.get_last_error()
 		if HubLog:
 			HubLog.append("ERROR: templates catalog: %s" % raw)
 		if _entries.is_empty():
 			_show_state("Couldn't load templates", HubText.friendly_error(raw), true)
-		_set_status(HubText.friendly_error(raw))
+			_set_status(HubText.friendly_error(raw))
+		else:
+			_set_status("%s · couldn't check for new ones right now" % HubText.plural(_entries.size(), "template"))
 		return
+	if text == _catalog_text:
+		_set_status("%s available" % HubText.plural(_entries.size(), "template"))
+		_load_thumbnails()
+		return
+	if not _apply_catalog_text(text):
+		if _entries.is_empty():
+			_show_state("No templates available right now", "The template list came back empty. Please try again later.", true)
+			_set_status("No templates available")
+		return
+	_write_cached_catalog(text)
+	_set_status("%s available" % HubText.plural(_entries.size(), "template"))
+	_load_thumbnails()
+
+
+func _apply_catalog_text(text: String) -> bool:
+	if text.is_empty():
+		return false
+	var data: Variant = JSON.parse_string(text)
+	if data == null:
+		return false
 	var parsed := HubStarters.parse_catalog(data)
 	if parsed.is_empty():
-		_show_state("No templates available right now", "The template list came back empty. Please try again later.", true)
-		_set_status("No templates available")
-		return
+		return false
+	_catalog_text = text
 	_entries = parsed
 	_loaded = true
 	_rebuild_grid()
-	_set_status("%s available" % HubText.plural(_entries.size(), "template"))
-	_load_thumbnails()
+	return true
+
+
+func _read_cached_catalog() -> String:
+	if not FileAccess.file_exists(CATALOG_CACHE):
+		return ""
+	var text := FileAccess.get_file_as_string(CATALOG_CACHE)
+	return text if text.length() <= HubSanitize.MAX_CDN_TEXT_BYTES else ""
+
+
+func _write_cached_catalog(text: String) -> void:
+	DirAccess.make_dir_recursive_absolute(CATALOG_CACHE.get_base_dir())
+	var f := FileAccess.open(CATALOG_CACHE, FileAccess.WRITE)
+	if f:
+		f.store_string(text)
+		f.close()
 
 
 func _on_category(category: String) -> void:
@@ -214,93 +274,56 @@ func _rebuild_grid() -> void:
 
 # --- Thumbnails -----------------------------------------------------------
 
+## Cached images go on the cards straight away; only images we have never
+## downloaded are fetched, a few at a time, in the background.
 func _load_thumbnails() -> void:
 	if _thumbs_running:
 		return
 	_thumbs_running = true
-	DirAccess.make_dir_recursive_absolute(HubStarters.THUMB_CACHE_DIR)
-	var fetched_any := false
+	var missing: Array = []
 	for e in _entries:
 		for url in HubStarters.media_urls(e):
 			if _textures.has(url):
 				continue
-			var max_w := HubStarters.HEADER_MAX_WIDTH if url == str(e.get("header", "")) else HubStarters.THUMB_MAX_WIDTH
-			var tex := await _thumbnail_for(url, max_w)
-			if tex == null:
-				continue
-			if tex.has_meta("fresh"):
-				fetched_any = true
-			_textures[url] = tex
-			var card: TemplateCard = _cards.get(e["name"])
-			var card_url := HubStarters.pick_card_image(e, _textures)
-			if card != null and is_instance_valid(card) and not card_url.is_empty():
-				card.set_preview(_textures[card_url])
-			if not _current.is_empty() and HubStarters.media_urls(_current).has(url):
-				_apply_detail_preview()
-	if fetched_any:
-		_prune_thumb_cache()
+			var tex := MediaCache.load_cached(HubStarters.THUMB_CACHE_DIR, url)
+			if tex != null:
+				_on_texture_ready(url, tex)
+			else:
+				missing.append([e, url])
+	var state := {"next": 0, "running": 0, "fetched": 0}
+	while int(state["next"]) < missing.size() or int(state["running"]) > 0:
+		while int(state["running"]) < IMAGE_FETCHES_AT_ONCE and int(state["next"]) < missing.size():
+			var job: Array = missing[int(state["next"])]
+			state["next"] = int(state["next"]) + 1
+			state["running"] = int(state["running"]) + 1
+			_fetch_one(job[0], str(job[1]), state)
+		await get_tree().process_frame
+	if int(state["fetched"]) > 0:
+		MediaCache.prune(HubStarters.THUMB_CACHE_DIR, HubStarters.THUMB_CACHE_MAX_BYTES)
 	_thumbs_running = false
 
 
-func _thumbnail_for(url: String, max_width: int = HubStarters.THUMB_MAX_WIDTH) -> Texture2D:
-	var cache_path := HubStarters.thumb_cache_path(url)
-	if FileAccess.file_exists(cache_path):
-		var cached := FileAccess.get_file_as_bytes(cache_path)
-		var img_cached := _image_from_png(cached)
-		if img_cached != null:
-			return ImageTexture.create_from_image(img_cached)
-	var bytes: PackedByteArray = await CdnClient.fetch_bytes(url)
-	if bytes.is_empty():
-		if HubLog:
-			HubLog.append("Template preview unavailable (%s): %s" % [url, CdnClient.get_last_error()])
-		return null
-	var img := _image_from_png(bytes)
-	if img == null:
-		if HubLog:
-			HubLog.append("Template preview is not a valid PNG: %s" % url)
-		return null
-	if img.get_width() > max_width:
-		var h := int(round(img.get_height() * float(max_width) / img.get_width()))
-		img.resize(max_width, maxi(1, h), Image.INTERPOLATE_BILINEAR)
-	img.save_png(cache_path)
-	var tex := ImageTexture.create_from_image(img)
-	tex.set_meta("fresh", true)
-	return tex
-
-
-func _image_from_png(bytes: PackedByteArray) -> Image:
-	if not HubStarters.is_png(bytes):
-		return null
-	var img := Image.new()
-	if img.load_png_from_buffer(bytes) != OK or img.is_empty():
-		return null
-	return img
-
-
-## Keep the thumbnail cache under THUMB_CACHE_MAX_BYTES (oldest files go first).
-func _prune_thumb_cache() -> void:
-	var dir := DirAccess.open(HubStarters.THUMB_CACHE_DIR)
-	if dir == null:
+func _fetch_one(e: Dictionary, url: String, state: Dictionary) -> void:
+	var max_w := HubStarters.HEADER_MAX_WIDTH if url == str(e.get("header", "")) else HubStarters.THUMB_MAX_WIDTH
+	var tex := await MediaCache.fetch(self, HubStarters.THUMB_CACHE_DIR, url, max_w)
+	state["running"] = int(state["running"]) - 1
+	if tex == null:
 		return
-	var files: Array = []
-	var total := 0
-	for f in dir.get_files():
-		if not f.ends_with(".png"):
+	state["fetched"] = int(state["fetched"]) + 1
+	_on_texture_ready(url, tex)
+
+
+func _on_texture_ready(url: String, tex: Texture2D) -> void:
+	_textures[url] = tex
+	for e in _entries:
+		if not HubStarters.media_urls(e).has(url):
 			continue
-		var p := HubStarters.THUMB_CACHE_DIR.path_join(f)
-		var fa := FileAccess.open(p, FileAccess.READ)
-		var sz := fa.get_length() if fa else 0
-		fa = null
-		total += sz
-		files.append({"path": p, "size": sz, "mtime": FileAccess.get_modified_time(p)})
-	if total <= HubStarters.THUMB_CACHE_MAX_BYTES:
-		return
-	files.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["mtime"]) < int(b["mtime"]))
-	for f in files:
-		if total <= HubStarters.THUMB_CACHE_MAX_BYTES:
-			break
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(str(f["path"])))
-		total -= int(f["size"])
+		var card: TemplateCard = _cards.get(e["name"])
+		var card_url := HubStarters.pick_card_image(e, _textures)
+		if card != null and is_instance_valid(card) and not card_url.is_empty():
+			card.set_preview(_textures[card_url])
+	if not _current.is_empty() and HubStarters.media_urls(_current).has(url):
+		_apply_detail_preview()
 
 
 # --- Detail + create ------------------------------------------------------

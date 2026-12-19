@@ -18,6 +18,10 @@ func _skip_for_autowork() -> bool:
 	for a in OS.get_cmdline_args():
 		if str(a).ends_with("run_tests.gd"):
 			return true
+	# Demo mode runs next to a real Hub without taking over its single-instance lock.
+	var demo := get_node_or_null("/root/HubDemo") if is_inside_tree() else null
+	if demo != null and demo.active:
+		return true
 	return false
 
 

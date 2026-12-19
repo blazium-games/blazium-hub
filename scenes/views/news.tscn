@@ -29,7 +29,6 @@ text = "← All news"
 unique_name_in_owner = true
 layout_mode = 2
 mouse_default_cursor_shape = 2
-theme_type_variation = &"FilledButton"
 text = "Refresh"
 
 [node name="NewsListPanel" type="VBoxContainer" parent="."]
@@ -37,22 +36,34 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="ScrollContainer" type="ScrollContainer" parent="NewsListPanel"]
+[node name="NewsScroll" type="ScrollContainer" parent="NewsListPanel"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 follow_focus = true
+horizontal_scroll_mode = 0
 
-[node name="NewsList" type="VBoxContainer" parent="NewsListPanel/ScrollContainer"]
+[node name="NewsList" type="GridContainer" parent="NewsListPanel/NewsScroll"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-size_flags_vertical = 3
+theme_override_constants/h_separation = 14
+theme_override_constants/v_separation = 14
+columns = 2
 
 [node name="NewsDetailPanel" type="VBoxContainer" parent="."]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 size_flags_vertical = 3
+
+[node name="ArticleBanner" type="TextureRect" parent="NewsDetailPanel"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 150)
+layout_mode = 2
+expand_mode = 1
+stretch_mode = 6
 
 [node name="ArticleTitle" type="Label" parent="NewsDetailPanel"]
 unique_name_in_owner = true
@@ -82,3 +93,5 @@ selection_enabled = true
 [node name="NewsStatus" type="Label" parent="."]
 unique_name_in_owner = true
 layout_mode = 2
+clip_text = true
+text_overrun_behavior = 3

@@ -27,6 +27,14 @@ func _ready() -> void:
 	load_settings()
 
 
+## Demo mode keeps its own settings file so clicking around never changes the real Hub.
+func config_path() -> String:
+	var demo := get_node_or_null("/root/HubDemo") if is_inside_tree() else null
+	if demo != null and demo.active:
+		return demo.SETTINGS_PATH
+	return CONFIG_PATH
+
+
 func get_cli_path() -> String:
 	return cli_path
 
@@ -43,7 +51,7 @@ func set_cli_path_value(path: String) -> void:
 
 func load_settings() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(CONFIG_PATH) != OK:
+	if cfg.load(config_path()) != OK:
 		return
 	var loaded := str(cfg.get_value("paths", "cli_path", ""))
 	cli_path = loaded if HubSanitize.is_safe_cli_path(loaded) else ""
@@ -97,7 +105,7 @@ func save_settings() -> void:
 	cfg.set_value("projects", "projects_sort_mode", projects_sort_mode)
 	cfg.set_value("projects", "project_tags", project_tags)
 	cfg.set_value("projects", "project_launch_options", project_launch_options)
-	cfg.save(CONFIG_PATH)
+	cfg.save(config_path())
 
 
 func set_data_collection_enabled(enabled: bool) -> void:

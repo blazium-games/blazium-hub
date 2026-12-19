@@ -4,6 +4,7 @@ extends VBoxContainer
 signal browse_templates_requested()
 signal connect_games_requested(project_path: String)
 signal publish_project_requested(project_path: String)
+signal manage_editors_requested()
 
 const PROJECT_PANEL_SCENE: PackedScene = preload("res://scenes/views/project_panel.tscn")
 const HubProject = preload("res://scripts/gdscript/hub_project.gd")
@@ -50,7 +51,7 @@ var _active_tag_filter: String = ""
 var _sort_option: OptionButton = null
 var _tag_filter_bar: HBoxContainer = null
 var _git_init_check: CheckBox = null
-var _clone_btn: Button = null
+var _add_menu: MenuButton = null
 var _locate_dialog: FileDialog = null
 var _upgrade_backup_dialog: ConfirmationDialog = null
 var _missing_editor_dialog: ConfirmationDialog = null
@@ -98,21 +99,38 @@ func _setup_toolbar_enhancements() -> void:
 	if filter_parent != null:
 		_sort_option = OptionButton.new()
 		_sort_option.tooltip_text = "Sort projects"
-		_sort_option.add_item("Favorites First")
-		_sort_option.add_item("Last Opened")
+		_sort_option.fit_to_longest_item = false
+		_sort_option.custom_minimum_size = Vector2(130, 0)
+		_sort_option.add_item("Favorites")
+		_sort_option.add_item("Last opened")
 		_sort_option.add_item("Name A–Z")
-		_sort_option.add_item("Editor Version")
+		_sort_option.add_item("Editor version")
 		var mode := HubSettings.projects_sort_mode if HubSettings else "favorites"
-		var mode_idx := {"favorites": 0, "last_opened": 1, "name": 2, "version": 3}.get(mode, 0)
+		var mode_idx: int = {"favorites": 0, "last_opened": 1, "name": 2, "version": 3}.get(mode, 0)
 		_sort_option.select(mode_idx)
 		_sort_option.item_selected.connect(_on_sort_selected)
 		filter_parent.add_child(_sort_option)
+		filter_parent.move_child(_sort_option, filter_projects_line_edit.get_index() + 1)
 
-		_clone_btn = Button.new()
-		_clone_btn.text = "Clone Git…"
-		_clone_btn.tooltip_text = "Clone a Blazium project from a Git repository URL"
-		_clone_btn.pressed.connect(_on_clone_git_pressed)
-		filter_parent.add_child(_clone_btn)
+		# Import, Scan Folder and Clone share one "Add" menu to keep the header on one line.
+		add_btn.visible = false
+		scan_btn.visible = false
+		_add_menu = MenuButton.new()
+		_add_menu.text = "Add existing"
+		_add_menu.flat = false
+		_add_menu.icon = preload("res://assets/icons/chevron_down.svg")
+		_add_menu.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_add_menu.tooltip_text = "Add projects you already have"
+		_add_menu.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var pm := _add_menu.get_popup()
+		pm.add_item("Import a project…", 0)
+		pm.set_item_tooltip(0, add_btn.tooltip_text)
+		pm.add_item("Scan a folder for projects…", 1)
+		pm.set_item_tooltip(1, scan_btn.tooltip_text)
+		pm.add_item("Clone from Git…", 2)
+		pm.set_item_tooltip(2, "Clone a Blazium project from a Git repository URL")
+		pm.id_pressed.connect(_on_add_menu)
+		filter_parent.add_child(_add_menu)
 
 	_tag_filter_bar = HBoxContainer.new()
 	_tag_filter_bar.add_theme_constant_override("separation", 6)
@@ -281,32 +299,35 @@ static func project_entries(raw: Array, query: String, tag_filter: String = "", 
 
 
 static func sort_project_entries(entries: Array[Dictionary], mode: String, favorites: Array[String]) -> void:
-	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var pa := str(a.get("path", ""))
-		var pb := str(b.get("path", ""))
-		var na := str(a.get("name", "")).to_lower()
-		var nb := str(b.get("name", "")).to_lower()
-		match mode:
-			"last_opened":
-				var la := str(a.get("last_opened", ""))
-				var lb := str(b.get("last_opened", ""))
-				if la != lb:
-					return la > lb
-				return na < nb
-			"name":
-				return na < nb
-			"version":
-				var va := str(a.get("editor_version", ""))
-				var vb := str(b.get("editor_version", ""))
-				if va != vb:
-					return va > vb
-				return na < nb
-			_:
-				var a_fav := favorites.has(pa)
-				var b_fav := favorites.has(pb)
-				if a_fav != b_fav:
-					return a_fav
-				return na < nb)
+	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return project_entry_before(a, b, mode, favorites))
+
+
+## Sort order for the project list. Kept out of the sort lambda: older GDScript
+## parsers reject a match block inside a lambda.
+static func project_entry_before(a: Dictionary, b: Dictionary, mode: String, favorites: Array[String]) -> bool:
+	var pa := str(a.get("path", ""))
+	var pb := str(b.get("path", ""))
+	var na := str(a.get("name", "")).to_lower()
+	var nb := str(b.get("name", "")).to_lower()
+	if mode == "last_opened":
+		var la := str(a.get("last_opened", ""))
+		var lb := str(b.get("last_opened", ""))
+		if la != lb:
+			return la > lb
+		return na < nb
+	if mode == "name":
+		return na < nb
+	if mode == "version":
+		var va := str(a.get("editor_version", ""))
+		var vb := str(b.get("editor_version", ""))
+		if va != vb:
+			return va > vb
+		return na < nb
+	var a_fav := favorites.has(pa)
+	var b_fav := favorites.has(pb)
+	if a_fav != b_fav:
+		return a_fav
+	return na < nb
 
 
 func _build_projects_list(filter_text: String) -> void:
@@ -320,7 +341,7 @@ func _build_projects_list(filter_text: String) -> void:
 	for child in project_list.get_children():
 		project_list.remove_child(child)
 		child.queue_free()
-	var installed_editors: Array = HubState.editors_list if HubState else []
+	var installed_editors: Array = HubState.installed_editors if HubState else []
 	for entry in entries:
 		var label: String = str(entry.get("name", ""))
 		var path: String = str(entry.get("path", ""))
@@ -341,6 +362,7 @@ func _build_projects_list(filter_text: String) -> void:
 		project_panel.duplicate_project_requested.connect(_on_duplicate_project)
 		project_panel.connect_games_requested.connect(func(p: String): connect_games_requested.emit(p))
 		project_panel.publish_project_requested.connect(func(p: String): publish_project_requested.emit(p))
+		project_panel.manage_editors_requested.connect(func(): manage_editors_requested.emit())
 		project_list.add_child(project_panel)
 		project_panel.configure_metadata(entry, installed_editors)
 	var count := project_list.get_child_count()
@@ -449,6 +471,8 @@ func _set_action_busy(busy: bool) -> void:
 	new_btn.disabled = busy
 	add_btn.disabled = busy
 	scan_btn.disabled = busy
+	if _add_menu:
+		_add_menu.disabled = busy
 	empty_new_btn.disabled = busy
 	empty_import_btn.disabled = busy
 	for child in project_list.get_children():
@@ -712,7 +736,7 @@ func _on_launch_options_requested(path: String) -> void:
 	_launch_target_path = path
 	var opts := HubSettings.get_project_launch_options(path) if HubSettings else {"rendering_driver": "", "extra_args": ""}
 	var drv := str(opts.get("rendering_driver", ""))
-	var drv_idx := {"": 0, "vulkan": 1, "opengl3": 2, "d3d12": 3}.get(drv, 0)
+	var drv_idx: int = {"": 0, "vulkan": 1, "opengl3": 2, "d3d12": 3}.get(drv, 0)
 	_launch_driver_opt.select(drv_idx)
 	_launch_args_edit.text = str(opts.get("extra_args", ""))
 	_launch_opts_dialog.popup_centered()
@@ -850,3 +874,12 @@ func _on_run(_path: String) -> void:
 		return
 	status.text = "%s is running." % project_name
 	HubState.refresh_projects()
+
+
+func _on_add_menu(id: int) -> void:
+	if id == 0:
+		_on_add()
+	elif id == 1:
+		_on_scan()
+	elif id == 2:
+		_on_clone_git_pressed()

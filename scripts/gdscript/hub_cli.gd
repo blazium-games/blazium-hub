@@ -307,8 +307,19 @@ func _finish_execute(exec: Dictionary) -> Variant:
 	return data
 
 
+func _demo() -> Node:
+	if not is_inside_tree():
+		return null
+	var demo := get_node_or_null("/root/HubDemo")
+	return demo if demo != null and demo.active else null
+
+
 func run_json(args: PackedStringArray) -> Variant:
 	_last_error = ""
+	if _demo() != null:
+		var canned: Variant = _demo().cli_response(args)
+		_last_json = canned if typeof(canned) == TYPE_DICTIONARY else {}
+		return canned
 	var bin := resolve_cli()
 	if bin.is_empty():
 		return null
@@ -333,6 +344,11 @@ func run_json_async(args: PackedStringArray) -> Variant:
 			HubLog.append("ERROR: %s" % _last_error)
 		return null
 	_last_error = ""
+	if _demo() != null:
+		_async_busy = true
+		await get_tree().create_timer(0.6).timeout
+		_async_busy = false
+		return run_json(args)
 	var bin := resolve_cli()
 	if bin.is_empty():
 		return null

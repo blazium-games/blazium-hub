@@ -15,7 +15,8 @@ var _presets: Array[Dictionary] = []
 
 var _project_option: OptionButton
 var _status_label: Label
-var _preflight_label: Label
+var _preflight_label: RichTextLabel
+var _promote_btn: Button
 var _presets_list: ItemList
 var _channel_option: OptionButton
 var _changelog_edit: TextEdit
@@ -35,23 +36,27 @@ func _ready() -> void:
 
 
 func _build_ui() -> void:
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 8)
+	var top := HFlowContainer.new()
+	top.add_theme_constant_override("h_separation", 8)
+	top.add_theme_constant_override("v_separation", 6)
 	var lbl := Label.new()
-	lbl.text = "Project:"
+	lbl.text = "Project"
 	top.add_child(lbl)
 	_project_option = OptionButton.new()
+	_project_option.fit_to_longest_item = false
+	_project_option.custom_minimum_size = Vector2(220, 0)
 	_project_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_project_option.item_selected.connect(_on_project_selected)
 	top.add_child(_project_option)
 	var connect_btn := Button.new()
-	connect_btn.text = "Connect to Blazium Games…"
+	connect_btn.text = "Link to a game…"
+	connect_btn.tooltip_text = "Link this project to a Blazium Games listing and store its deploy key"
 	connect_btn.pressed.connect(func():
 		if not _selected_project.is_empty():
 			connect_games_requested.emit(_selected_project))
 	top.add_child(connect_btn)
 	var ci_btn := Button.new()
-	ci_btn.text = "Generate CI Workflow"
+	ci_btn.text = "Generate CI workflow"
 	ci_btn.tooltip_text = "Write .github/workflows/blazium-publish.yml for automated CI publishing"
 	ci_btn.pressed.connect(_on_generate_ci_workflow)
 	top.add_child(ci_btn)
@@ -66,81 +71,112 @@ func _build_ui() -> void:
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(_tabs)
 
-	# Tab 1: Blazium Games (Export + Chauffeur)
+	# Tab 1: Blazium Games (Export + Chauffeur), scrolls on short windows
+	var bg_scroll := ScrollContainer.new()
+	bg_scroll.name = "Blazium Games"
+	bg_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_tabs.add_child(bg_scroll)
 	var bg_tab := VBoxContainer.new()
-	bg_tab.name = "Blazium Games"
+	bg_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bg_tab.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	bg_tab.add_theme_constant_override("separation", 8)
-	_tabs.add_child(bg_tab)
+	bg_scroll.add_child(bg_tab)
 
-	_preflight_label = Label.new()
-	_preflight_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bg_tab.add_child(_step_label("1. Before you publish"))
+	_preflight_label = RichTextLabel.new()
+	_preflight_label.bbcode_enabled = true
+	_preflight_label.fit_content = true
+	_preflight_label.scroll_active = false
+	_preflight_label.add_theme_constant_override("line_separation", 6)
+	_preflight_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bg_tab.add_child(_preflight_label)
 
+	bg_tab.add_child(_step_label("2. What to build"))
 	var preset_hdr := Label.new()
-	preset_hdr.text = "Export Presets (from export_presets.cfg — select one or more):"
+	preset_hdr.text = "Pick one or more export presets. Hold Ctrl to pick several."
+	preset_hdr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	preset_hdr.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
 	bg_tab.add_child(preset_hdr)
 	_presets_list = ItemList.new()
 	_presets_list.select_mode = ItemList.SELECT_MULTI
 	_presets_list.custom_minimum_size = Vector2(0, 90)
 	bg_tab.add_child(_presets_list)
 
-	var opts_row := HBoxContainer.new()
-	opts_row.add_theme_constant_override("separation", 8)
+	var opts_row := HFlowContainer.new()
+	opts_row.add_theme_constant_override("h_separation", 8)
+	opts_row.add_theme_constant_override("v_separation", 6)
 	var ch_lbl := Label.new()
-	ch_lbl.text = "Target channel:"
+	ch_lbl.text = "Release to channel"
+	ch_lbl.tooltip_text = "default is what players get. beta, alpha and nightly are opt-in."
 	opts_row.add_child(ch_lbl)
 	_channel_option = OptionButton.new()
 	for ch in ["default", "beta", "alpha", "nightly"]:
 		_channel_option.add_item(ch)
 	opts_row.add_child(_channel_option)
 	_symbols_check = CheckBox.new()
-	_symbols_check.text = "Upload debug symbols (.pdb / .sym / .dSYM)"
+	_symbols_check.text = "Upload debug symbols"
+	_symbols_check.tooltip_text = "Also upload .pdb / .sym / .dSYM files so crash reports get readable stacktraces"
 	_symbols_check.button_pressed = true
+	_symbols_check.set_meta("read_on_demand", true) # read by Export & publish
 	opts_row.add_child(_symbols_check)
 	bg_tab.add_child(opts_row)
 
+	bg_tab.add_child(_step_label("3. Release details"))
+	bg_tab.move_child(opts_row, bg_tab.get_child_count() - 1)
 	var cl_lbl := Label.new()
-	cl_lbl.text = "Release Changelog (sent to chauffeur addchangelog):"
+	cl_lbl.text = "Release notes (optional, players see these)"
 	bg_tab.add_child(cl_lbl)
 	_changelog_edit = TextEdit.new()
 	_changelog_edit.custom_minimum_size = Vector2(0, 65)
 	_changelog_edit.placeholder_text = "- Fixed crash on startup\n- Added new level"
 	bg_tab.add_child(_changelog_edit)
 
-	var actions := HBoxContainer.new()
-	actions.add_theme_constant_override("separation", 8)
+	bg_tab.add_child(_step_label("4. Publish"))
+	var actions := HFlowContainer.new()
+	actions.add_theme_constant_override("h_separation", 8)
+	actions.add_theme_constant_override("v_separation", 6)
 	var preflight_btn := Button.new()
-	preflight_btn.text = "Run Pre-flight & Lint"
+	preflight_btn.text = "Run checks"
 	preflight_btn.pressed.connect(_run_preflight)
 	actions.add_child(preflight_btn)
 	var export_pub_btn := Button.new()
-	export_pub_btn.text = "Export & Publish to Blazium Games"
+	export_pub_btn.text = "Export & publish"
 	export_pub_btn.theme_type_variation = &"FilledButton"
 	export_pub_btn.pressed.connect(_on_export_and_publish)
 	actions.add_child(export_pub_btn)
 	var scan_btn := Button.new()
-	scan_btn.text = "Check Virus Scan"
+	scan_btn.text = "Check virus scan"
 	scan_btn.pressed.connect(_on_check_scans)
 	actions.add_child(scan_btn)
-	var promote_btn := Button.new()
-	promote_btn.text = "Promote Selected Build"
-	promote_btn.pressed.connect(_on_promote_selected)
-	actions.add_child(promote_btn)
-	var rollback_btn := Button.new()
-	rollback_btn.text = "Rollback Channel"
-	rollback_btn.pressed.connect(_on_rollback_channel)
-	actions.add_child(rollback_btn)
 	bg_tab.add_child(actions)
 
-	var hist_lbl := Label.new()
-	hist_lbl.text = "Recent Builds:"
-	bg_tab.add_child(hist_lbl)
+	bg_tab.add_child(_step_label("Recent builds"))
+	var hist_hint := Label.new()
+	hist_hint.text = "Pick a build to put it live on the channel above, or roll the channel back to its previous build."
+	hist_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hist_hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
+	bg_tab.add_child(hist_hint)
 	_builds_list = ItemList.new()
 	_builds_list.custom_minimum_size = Vector2(0, 80)
+	_builds_list.item_selected.connect(func(_i): _update_release_buttons())
 	bg_tab.add_child(_builds_list)
+	var release_row := HFlowContainer.new()
+	release_row.add_theme_constant_override("h_separation", 8)
+	_promote_btn = Button.new()
+	_promote_btn.text = "Put selected build live"
+	_promote_btn.pressed.connect(_on_promote_selected)
+	release_row.add_child(_promote_btn)
+	var rollback_btn := Button.new()
+	rollback_btn.text = "Roll back channel"
+	rollback_btn.tooltip_text = "Put the channel's previous build back live"
+	rollback_btn.pressed.connect(_on_rollback_channel)
+	release_row.add_child(rollback_btn)
+	bg_tab.add_child(release_row)
+	_update_release_buttons()
 
 	_output_log = TextEdit.new()
 	_output_log.editable = false
+	_output_log.placeholder_text = "Export and upload output shows up here."
 	_output_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_output_log.custom_minimum_size = Vector2(0, 110)
 	bg_tab.add_child(_output_log)
@@ -150,8 +186,9 @@ func _build_ui() -> void:
 	steam_tab.name = "Steam"
 	steam_tab.add_theme_constant_override("separation", 8)
 	_tabs.add_child(steam_tab)
-	var s_row := HBoxContainer.new()
-	s_row.add_theme_constant_override("separation", 8)
+	var s_row := HFlowContainer.new()
+	s_row.add_theme_constant_override("h_separation", 8)
+	s_row.add_theme_constant_override("v_separation", 6)
 	for pair in [["Dry Run", ["deploy", "steam", "dry-run"]], ["Upload Build", ["deploy", "steam", "upload"]], ["Set Live", ["deploy", "steam", "set-live"]], ["Steam Guard", ["deploy", "steam", "guard"]]]:
 		var b := Button.new()
 		b.text = pair[0]
@@ -166,11 +203,12 @@ func _build_ui() -> void:
 
 	# Tab 3: itch.io
 	var itch_tab := VBoxContainer.new()
-	itch_tab.name = "itch.io"
+	itch_tab.name = "itch"
 	itch_tab.add_theme_constant_override("separation", 8)
 	_tabs.add_child(itch_tab)
-	var i_row := HBoxContainer.new()
-	i_row.add_theme_constant_override("separation", 8)
+	var i_row := HFlowContainer.new()
+	i_row.add_theme_constant_override("h_separation", 8)
+	i_row.add_theme_constant_override("v_separation", 6)
 	for pair in [["Login (butler)", ["deploy", "itch", "login"]], ["Push Build", ["deploy", "itch", "push"]]]:
 		var b := Button.new()
 		b.text = pair[0]
@@ -182,6 +220,7 @@ func _build_ui() -> void:
 	_itch_log.editable = false
 	_itch_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	itch_tab.add_child(_itch_log)
+	_tabs.set_tab_title(_tabs.get_tab_count() - 1, "itch.io")
 
 
 func reload(target_project: String = "") -> void:
@@ -194,17 +233,21 @@ func reload(target_project: String = "") -> void:
 			continue
 		var path := str(p.get("path", ""))
 		var nm := str(p.get("name", path.get_file()))
-		_project_option.add_item("%s — %s" % [nm, path])
+		_project_option.add_item(nm)
 		_project_option.set_item_metadata(_project_option.item_count - 1, path)
+		_project_option.set_item_tooltip(_project_option.item_count - 1, path)
 		if not target_project.is_empty() and path == target_project:
 			sel_idx = _project_option.item_count - 1
 	if _project_option.item_count > 0:
 		_project_option.select(sel_idx)
 		_on_project_selected(sel_idx)
+	else:
+		_status_label.text = "Add a project on the Projects page first, then publish it from here."
 
 
 func _on_project_selected(idx: int) -> void:
 	_selected_project = str(_project_option.get_item_metadata(idx))
+	_status_label.text = "Check the list below, pick export presets, then Export & publish."
 	_selected_game_uid = HubSession.read_project_game_uid(_selected_project) if HubSession else ""
 	_load_export_presets()
 	_run_preflight()
@@ -235,7 +278,7 @@ func _load_export_presets() -> void:
 	for p in _presets:
 		_presets_list.add_item("%s (%s) -> %s" % [p["name"], p["platform"], p["export_path"]])
 	if _presets.is_empty():
-		var idx := _presets_list.add_item("No export_presets.cfg found. Configure export presets in the Blazium Editor.")
+		var idx := _presets_list.add_item("No export presets yet. Add them in the editor: Project > Export.")
 		_presets_list.set_item_disabled(idx, true)
 
 
@@ -243,20 +286,59 @@ func _run_preflight() -> void:
 	if _selected_project.is_empty():
 		return
 	var checks: Array[String] = []
-	checks.append("[%s] blazium/game/game_uid: %s" % ["OK" if not _selected_game_uid.is_empty() else "MISSING", _selected_game_uid if not _selected_game_uid.is_empty() else "Not linked"])
+	if _selected_game_uid.is_empty():
+		checks.append("Needs work: not linked to a Blazium Games listing yet (use Link to a game)")
+	else:
+		checks.append("OK: linked to game %s" % _selected_game_uid)
 	var has_presets := not _presets.is_empty()
-	checks.append("[%s] export_presets.cfg (%d preset(s))" % ["OK" if has_presets else "WARN", _presets.size()])
+	checks.append(("OK: %d export preset(s)" % _presets.size()) if has_presets else "Needs work: no export presets")
 	var has_plugin := FileAccess.file_exists(_selected_project.path_join("addons/blazium_games/plugin.cfg"))
-	checks.append("[%s] addons/blazium_games plugin" % ("OK" if has_plugin else "OPTIONAL"))
+	checks.append("OK: Blazium Games add-on installed" if has_plugin else "Optional: Blazium Games add-on (sign-in, achievements, bug reporter)")
 	var has_blaze := FileAccess.file_exists(_selected_project.path_join("game.blaze")) or FileAccess.file_exists(_selected_project.path_join("build.yml"))
-	checks.append("[%s] game.blaze / build.yml" % ("OK" if has_blaze else "INFO"))
+	checks.append("OK: game.blaze / build.yml found" if has_blaze else "Optional: game.blaze / build.yml")
 	if HubSession and HubSession.is_authenticated() and not _selected_game_uid.is_empty():
 		var lint: Dictionary = await HubSession.api_request_async(HTTPClient.METHOD_GET, "/private/games/%s/lint" % _selected_game_uid)
 		if bool(lint.get("ok", false)):
 			var ldata: Variant = lint.get("data", {})
 			var errs: Array = ldata.get("errors", []) if typeof(ldata) == TYPE_DICTIONARY else []
-			checks.append("[%s] Listing lint (%d error(s))" % ["OK" if errs.is_empty() else "WARN", errs.size()])
-	_preflight_label.text = "Pre-flight Checklist:\n" + "\n".join(checks)
+			checks.append("OK: store page passes its checks" if errs.is_empty() else "Needs work: %d store page problem(s), see Overview" % errs.size())
+	_preflight_label.text = preflight_bbcode(checks)
+
+
+func _step_label(text: String) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_override("font", preload("res://assets/DMSans-ExtraBold.ttf"))
+	l.add_theme_font_size_override("font_size", 17)
+	return l
+
+
+func _update_release_buttons() -> void:
+	if _promote_btn == null:
+		return
+	var has_sel := not _builds_list.get_selected_items().is_empty()
+	_promote_btn.disabled = not has_sel
+	_promote_btn.tooltip_text = "Make this build what players on the channel get" if has_sel else "Pick a build in the list first"
+
+
+## "OK: ..." / "Needs work: ..." / "Optional: ..." lines as colored, readable rows.
+static func preflight_bbcode(checks: Array) -> String:
+	var rows := PackedStringArray()
+	for c in checks:
+		var line := str(c)
+		var tag := "[color=#ffffffa8]•[/color]"
+		var text := line
+		if line.begins_with("OK: "):
+			tag = "[color=#6bd98c][b]Ready[/b][/color]"
+			text = line.trim_prefix("OK: ")
+		elif line.begins_with("Needs work: "):
+			tag = "[color=#f5a047][b]To do[/b][/color]"
+			text = line.trim_prefix("Needs work: ")
+		elif line.begins_with("Optional: "):
+			tag = "[color=#ffffff8c][b]Optional[/b][/color]"
+			text = line.trim_prefix("Optional: ")
+		rows.append("%s   %s" % [tag, text.replace("[", "[lb]")])
+	return "\n".join(rows)
 
 
 func _load_builds() -> void:
@@ -274,8 +356,9 @@ func _load_builds() -> void:
 		var bid := str(b.get("uid", b.get("id", "")))
 		var ver := str(b.get("version", bid))
 		var st := str(b.get("status", b.get("scan_status", "")))
-		var idx := _builds_list.add_item("%s  [%s]" % [ver, st])
+		var idx := _builds_list.add_item("%s   ·   %s" % [ver, st if not st.is_empty() else "status unknown"])
 		_builds_list.set_item_metadata(idx, bid)
+	_update_release_buttons()
 
 
 func _append_log(line: String) -> void:

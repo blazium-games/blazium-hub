@@ -14,6 +14,7 @@ var _ai_status: Label
 var _docs_search: LineEdit
 var _docs_results: ItemList
 var _docs_index: Array[Dictionary] = []
+var _body: VBoxContainer
 
 
 func _ready() -> void:
@@ -24,17 +25,34 @@ func _ready() -> void:
 
 
 func _build_ui() -> void:
+	# Everything scrolls together so short windows never clip the page.
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	add_child(scroll)
+	_body = VBoxContainer.new()
+	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_body.add_theme_constant_override("separation", 12)
+	scroll.add_child(_body)
+
 	# 1. AI Agent Setup Card
 	var ai_hdr := Label.new()
-	ai_hdr.text = "AI Coding Agent Setup (Skills + Subagents + Engine & Games MCP)"
+	ai_hdr.text = "Set up your AI coding agent"
+	ai_hdr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ai_hdr.theme_type_variation = &"SmallHeaderLabel"
-	add_child(ai_hdr)
+	_body.add_child(ai_hdr)
 
-	var ai_row := HBoxContainer.new()
-	ai_row.add_theme_constant_override("separation", 12)
+	var ai_row := HFlowContainer.new()
+	ai_row.add_theme_constant_override("h_separation", 12)
+	ai_row.add_theme_constant_override("v_separation", 6)
+	var scope_lbl := Label.new()
+	scope_lbl.text = "Install for"
+	ai_row.add_child(scope_lbl)
 	_scope_option = OptionButton.new()
-	_scope_option.add_item("Global (~/)")
-	_scope_option.add_item("Current Project")
+	_scope_option.fit_to_longest_item = false
+	_scope_option.tooltip_text = "All my projects: installs into your home folder (~/).\nThis project only: installs into the current project's folder."
+	_scope_option.add_item("All my projects")
+	_scope_option.add_item("This project only")
 	ai_row.add_child(_scope_option)
 
 	for pair in [["claude", "Claude Code"], ["cursor", "Cursor"], ["codex", "Codex CLI"], ["grok", "Grok"]]:
@@ -49,25 +67,29 @@ func _build_ui() -> void:
 	mcp_btn.text = "Configure Engine + Games MCP"
 	mcp_btn.pressed.connect(_on_setup_mcp_all)
 	ai_row.add_child(mcp_btn)
-	add_child(ai_row)
+	_body.add_child(ai_row)
 
 	_ai_status = Label.new()
-	_ai_status.text = "Toggle an AI agent to install or remove Blazium skills, subagents, and MCP config."
-	add_child(_ai_status)
+	_ai_status.text = "Tick an agent to install Blazium skills, subagents, and MCP config for it. Untick to remove them."
+	_ai_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_body.add_child(_ai_status)
 
-	add_child(HSeparator.new())
+	_body.add_child(HSeparator.new())
 
 	# 2. Unified Docs Search
 	var docs_hdr := Label.new()
-	docs_hdr.text = "Search Blazium Engine & Blazium Games Documentation"
+	docs_hdr.text = "Search the docs"
+	docs_hdr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	docs_hdr.theme_type_variation = &"SmallHeaderLabel"
-	add_child(docs_hdr)
+	_body.add_child(docs_hdr)
 
-	var search_row := HBoxContainer.new()
-	search_row.add_theme_constant_override("separation", 8)
+	var search_row := HFlowContainer.new()
+	search_row.add_theme_constant_override("h_separation", 8)
+	search_row.add_theme_constant_override("v_separation", 6)
 	_docs_search = LineEdit.new()
 	_docs_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_docs_search.placeholder_text = "Search docs (e.g. multiplayer, chauffeur, scripted api, crash reporter, export)…"
+	_docs_search.placeholder_text = "Search docs, e.g. multiplayer, export, crash reporter"
+	_docs_search.custom_minimum_size = Vector2(240, 0)
 	_docs_search.text_changed.connect(_filter_docs)
 	search_row.add_child(_docs_search)
 	var eng_btn := Button.new()
@@ -78,22 +100,32 @@ func _build_ui() -> void:
 	games_btn.text = "Blazium Games Docs"
 	games_btn.pressed.connect(func(): OS.shell_open(GAMES_DOCS_URL))
 	search_row.add_child(games_btn)
-	add_child(search_row)
+	_body.add_child(search_row)
 
 	_docs_results = ItemList.new()
-	_docs_results.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_docs_results.custom_minimum_size = Vector2(0, 160)
+	_docs_results.custom_minimum_size = Vector2(0, 180)
+	_docs_results.tooltip_text = "Docs pages that match your search"
 	_docs_results.item_activated.connect(_on_doc_activated)
-	add_child(_docs_results)
+	# Results are links: one click opens them.
+	_docs_results.item_clicked.connect(func(idx: int, _pos: Vector2, button: int):
+		if button == MOUSE_BUTTON_LEFT:
+			_on_doc_activated(idx))
+	_body.add_child(_docs_results)
+	var docs_hint := Label.new()
+	docs_hint.text = "Click a result to open it in your browser."
+	docs_hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.62))
+	docs_hint.add_theme_font_size_override("font_size", 13)
+	_body.add_child(docs_hint)
 
 	# 3. Quick-Start Guides & Examples
 	var guides_hdr := Label.new()
-	guides_hdr.text = "Quick-Start Guides & Examples"
+	guides_hdr.text = "Guides and examples"
 	guides_hdr.theme_type_variation = &"SmallHeaderLabel"
-	add_child(guides_hdr)
+	_body.add_child(guides_hdr)
 
-	var cards := HBoxContainer.new()
-	cards.add_theme_constant_override("separation", 8)
+	var cards := HFlowContainer.new()
+	cards.add_theme_constant_override("h_separation", 8)
+	cards.add_theme_constant_override("v_separation", 6)
 	for g in [
 		["Blazium Examples (GitHub)", "https://github.com/blazium-games/blazium_examples"],
 		["Scripted API Examples", "https://github.com/blazium-games/scripted_api_examples"],
@@ -105,7 +137,7 @@ func _build_ui() -> void:
 		var url: String = g[1]
 		b.pressed.connect(func(): OS.shell_open(url))
 		cards.add_child(b)
-	add_child(cards)
+	_body.add_child(cards)
 
 	_seed_default_docs()
 
@@ -194,8 +226,10 @@ func _filter_docs(query: String) -> void:
 		var u := str(entry["url"])
 		if not q.is_empty() and not t.to_lower().contains(q) and not u.to_lower().contains(q):
 			continue
-		var idx := _docs_results.add_item("%s  —  %s" % [t, u])
+		var host := u.trim_prefix("https://").get_slice("/", 0)
+		var idx := _docs_results.add_item("%s      %s" % [t, host])
 		_docs_results.set_item_metadata(idx, u)
+		_docs_results.set_item_tooltip(idx, "Open %s in your browser" % u)
 
 
 func _on_doc_activated(idx: int) -> void:

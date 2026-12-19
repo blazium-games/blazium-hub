@@ -38,6 +38,7 @@ crash_reporter/endpoint="https://api.blazium.online/api/v1/public/crashes"
 [autoload]
 
 HubSelfTest="*res://scripts/gdscript/hub_self_test.gd"
+HubDemo="*res://scripts/gdscript/hub_demo.gd"
 HubSettings="*res://autoload/hub_settings.gd"
 HubLog="*res://autoload/hub_log.gd"
 HubCli="*res://scripts/gdscript/hub_cli.gd"

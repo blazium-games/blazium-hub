@@ -26,9 +26,7 @@ var _pending_uninstall: Dictionary = {}
 var _pending_install_version := ""
 var _pending_install_channel := ""
 
-var _add_local_btn: Button = null
-var _modify_components_btn: Button = null
-var _repair_btn: Button = null
+var _tools_menu: MenuButton = null
 var _local_build_dialog: FileDialog = null
 var _local_meta_dialog: ConfirmationDialog = null
 var _local_path_pending: String = ""
@@ -44,9 +42,23 @@ var _doctor_dialog: ConfirmationDialog = null
 var _doctor_text: TextEdit = null
 
 
+## Column titles read as headings, and the action buttons say what to do first.
+func _style_column_headers() -> void:
+	for lbl in [get_node_or_null("Split/InstalledCol/InstalledLabel"), available_label]:
+		if lbl is Label:
+			lbl.add_theme_font_override("font", preload("res://assets/DMSans-ExtraBold.ttf"))
+			lbl.add_theme_font_size_override("font_size", 17)
+	for b in [uninstall_btn, install_btn]:
+		b.clip_text = true
+		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		b.custom_minimum_size.x = 120
+	_update_buttons()
+
+
 func _ready() -> void:
 	if HubSelfTest != null and HubSelfTest.active:
 		return
+	_style_column_headers()
 	channel_option.clear()
 	channel_option.add_item("Stable", 0)
 	channel_option.add_item("Preview", 1)
@@ -74,23 +86,21 @@ func _ready() -> void:
 func _setup_extra_controls() -> void:
 	var btn_parent := refresh_btn.get_parent()
 	if btn_parent != null:
-		_add_local_btn = Button.new()
-		_add_local_btn.text = "Add Local Build…"
-		_add_local_btn.tooltip_text = "Register an existing Blazium editor binary on disk"
-		_add_local_btn.pressed.connect(_on_add_local_build)
-		btn_parent.add_child(_add_local_btn)
-
-		_modify_components_btn = Button.new()
-		_modify_components_btn.text = "Modify Components…"
-		_modify_components_btn.tooltip_text = "Install export templates, toolchain, or crash reporter for the selected editor"
-		_modify_components_btn.pressed.connect(_on_modify_components)
-		btn_parent.add_child(_modify_components_btn)
-
-		_repair_btn = Button.new()
-		_repair_btn.text = "Health Check / Repair"
-		_repair_btn.tooltip_text = "Run blazium-cli doctor to inspect and repair local setup"
-		_repair_btn.pressed.connect(_on_run_doctor)
-		btn_parent.add_child(_repair_btn)
+		# Less-used tools live in one menu so the header stays on one line.
+		_tools_menu = MenuButton.new()
+		_tools_menu.icon = preload("res://assets/icons/menu.svg")
+		_tools_menu.tooltip_text = "More editor tools"
+		_tools_menu.flat = false
+		_tools_menu.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var pm := _tools_menu.get_popup()
+		pm.add_item("Add a local editor build…", 0)
+		pm.set_item_tooltip(0, "Register an existing Blazium editor binary on disk")
+		pm.add_item("Modify components…", 1)
+		pm.set_item_tooltip(1, "Install export templates, toolchain, or crash reporter for the selected editor")
+		pm.add_item("Health check / repair", 2)
+		pm.set_item_tooltip(2, "Run blazium-cli doctor to inspect and repair local setup")
+		pm.id_pressed.connect(_on_tools_menu)
+		btn_parent.add_child(_tools_menu)
 
 	_local_build_dialog = FileDialog.new()
 	_local_build_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
@@ -267,13 +277,13 @@ func _update_buttons() -> void:
 		var meta: Dictionary = installed_list.get_item_metadata(inst_sel[0])
 		uninstall_btn.text = "Uninstall %s" % str(meta.get("version", ""))
 	else:
-		uninstall_btn.text = "Uninstall"
+		uninstall_btn.text = "Pick an installed version to uninstall"
 	var av_sel := available_list.get_selected_items()
 	install_btn.disabled = _busy or av_sel.is_empty()
 	if not av_sel.is_empty():
 		install_btn.text = "Install %s" % str(available_list.get_item_metadata(av_sel[0]))
 	else:
-		install_btn.text = "Install"
+		install_btn.text = "Pick a version to install"
 
 
 func _load_available() -> void:
@@ -339,12 +349,8 @@ func _on_refresh() -> void:
 func _set_action_busy(busy: bool) -> void:
 	_busy = busy
 	refresh_btn.disabled = busy
-	if _add_local_btn:
-		_add_local_btn.disabled = busy
-	if _modify_components_btn:
-		_modify_components_btn.disabled = busy
-	if _repair_btn:
-		_repair_btn.disabled = busy
+	if _tools_menu:
+		_tools_menu.disabled = busy
 	_update_buttons()
 
 
@@ -541,3 +547,12 @@ func _on_uninstall_confirmed() -> void:
 	_set_status("Blazium %s was uninstalled." % version)
 	HubState.refresh_editors()
 	reload_installed()
+
+
+func _on_tools_menu(id: int) -> void:
+	if id == 0:
+		_on_add_local_build()
+	elif id == 1:
+		_on_modify_components()
+	elif id == 2:
+		_on_run_doctor()

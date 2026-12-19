@@ -1,151 +1,638 @@
 extends VBoxContainer
-## Developer Dashboard per linked Blazium Games title:
-## - Listing lint, channels & builds (+ rollback)
-## - Crash groups, symbolicated stacktraces (copyable), private dump links
-## - Actionable bug tickets (view screenshot/log, mark fixed/closed/open)
-## - Analytics, schemas & usage, achievements/stats, SAPI status
-## - Deep links to Store Page, Web Dashboard, Deploy Keys, and Payouts
+## Blazium Games Developer Dashboard. Everything here needs a Blazium Games
+## sign-in, so a signed-out Hub only sees the sign-in card.
+##
+## Sections (left sidebar):
+## - Overview: channels, recent builds, store-listing checks
+## - Publish: export + chauffeur upload, scans, promote/rollback, Steam & itch.io
+## - Crashes: crash groups; click one to open it in its own window
+## - Bug Tickets: player reports; click one to open it in its own window
+##   (log, screenshot, mark fixed/closed/open). Any number can be open at once.
+## - Analytics: headline numbers, event schemas, achievements, stats
+
+signal connect_games_requested(project_path: String)
+
+const PublishViewScript := preload("res://scripts/gdscript/publish_view.gd")
+const DetailWindowScript := preload("res://scripts/gdscript/dashboard_detail_window.gd")
+const ICON := preload("res://small_icon.svg")
+const HEADER_FONT := preload("res://assets/DMSans-ExtraBold.ttf")
+
+const COLOR_CARD := Color(0.164706, 0.0784314, 0.207843, 0.85)
+const COLOR_ACCENT := Color(0.678431, 0.254902, 0.870588, 1)
+const COLOR_MUTED := Color(1, 1, 1, 0.65)
+const SIDEBAR_WIDTH := 168.0
+
+enum Section { OVERVIEW, PUBLISH, CRASHES, BUGS, ANALYTICS }
+const SECTIONS := [
+	[Section.OVERVIEW, "Overview"],
+	[Section.PUBLISH, "Publish"],
+	[Section.CRASHES, "Crashes"],
+	[Section.BUGS, "Bug Tickets"],
+	[Section.ANALYTICS, "Analytics"],
+]
+const WEB_LINKS := [
+	["Web Dashboard", "https://blazium.games/dashboard"],
+	["Deploy Keys", "https://blazium.games/dashboard/deploy-keys"],
+	["Payouts", "https://blazium.games/dashboard/earnings"],
+]
 
 var _games: Array = []
 var _game_uid: String = ""
-var _selected_bug_uid: String = ""
-var _selected_crash_uid: String = ""
+var _bug_rows: Array = []
+var _crash_rows: Array = []
+var _bug_filter: String = "open"
+var _detail_windows: Dictionary = {} # window key -> Window
+var _next_window_offset := 0
+var _section: int = Section.OVERVIEW
+var _loaded_for: String = ""
+var _pending_publish_project: String = ""
 
+# Sign-in gate
+var _gate: CenterContainer
+var _gate_body: Label
+var _gate_code: Label
+var _gate_btn: Button
+var _gate_cancel: Button
+
+# Signed-in content
+var _content: HBoxContainer
+var _profile_label: Label
+var _section_buttons: Dictionary = {}
+var _game_row: HFlowContainer
 var _game_option: OptionButton
 var _status_label: Label
-var _tabs: TabContainer
-var _overview_text: TextEdit
-var _crashes_list: ItemList
-var _crash_stack_text: TextEdit
-var _bugs_list: ItemList
-var _bug_detail_text: TextEdit
-var _analytics_text: TextEdit
+var _sections: TabContainer
+var _publish_view: VBoxContainer
+
+var _tiles: HFlowContainer
+var _channels_tree: Tree
+var _builds_tree: Tree
+var _lint_label: Label
+var _crashes_tree: Tree
+var _crash_search: LineEdit
+var _crash_count_label: Label
+var _bugs_tree: Tree
+var _bug_search: LineEdit
+var _bug_filter_buttons: Dictionary = {}
+var _bug_count_label: Label
+var _analytics_tiles: HFlowContainer
+var _schemas_tree: Tree
+var _achievements_tree: Tree
+var _stats_tree: Tree
 
 
 func _ready() -> void:
 	if HubSelfTest != null and HubSelfTest.active:
 		return
-	add_theme_constant_override("separation", 10)
-	_build_ui()
+	add_theme_constant_override("separation", 0)
+	_build_gate()
+	_build_content()
+	var sess := _session()
+	if sess != null:
+		sess.authenticated.connect(func(_p): _refresh_gate())
+		sess.signed_out.connect(_refresh_gate)
+		sess.login_state_changed.connect(func(_s, _e): _refresh_gate())
+		sess.session_expired.connect(_refresh_gate)
+	_refresh_gate()
 
 
-func _build_ui() -> void:
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 8)
+func _session() -> Node:
+	return get_node_or_null("/root/HubSession")
+
+
+func is_signed_in() -> bool:
+	var sess := _session()
+	return sess != null and sess.is_authenticated()
+
+
+## Called by main whenever the Dashboard page is shown.
+func on_shown() -> void:
+	_refresh_gate()
+
+
+func start_sign_in() -> void:
+	var sess := _session()
+	if sess != null and not sess.is_authenticated() and int(sess.login_state) not in [1, 2, 3]:
+		sess.start_login()
+	_refresh_gate()
+
+
+func show_publish(project_path: String) -> void:
+	_pending_publish_project = project_path
+	_select_section(Section.PUBLISH)
+	_refresh_gate()
+
+
+# --- Sign-in gate ----------------------------------------------------------
+
+func _build_gate() -> void:
+	_gate = CenterContainer.new()
+	_gate.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	add_child(_gate)
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(420, 0)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = COLOR_CARD
+	sb.set_corner_radius_all(12)
+	sb.set_content_margin_all(28)
+	sb.border_color = Color(COLOR_ACCENT, 0.35)
+	sb.set_border_width_all(1)
+	card.add_theme_stylebox_override("panel", sb)
+	_gate.add_child(card)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 12)
+	card.add_child(col)
+	var icon := TextureRect.new()
+	icon.texture = ICON
+	icon.custom_minimum_size = Vector2(48, 48)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	col.add_child(icon)
+	var title := Label.new()
+	title.text = "Sign in to Blazium Games"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_override("font", HEADER_FONT)
+	title.add_theme_font_size_override("font_size", 24)
+	col.add_child(title)
+	_gate_body = Label.new()
+	_gate_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_gate_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_gate_body.custom_minimum_size = Vector2(360, 0)
+	_gate_body.add_theme_color_override("font_color", COLOR_MUTED)
+	col.add_child(_gate_body)
+	_gate_code = Label.new()
+	_gate_code.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_gate_code.add_theme_font_override("font", HEADER_FONT)
+	_gate_code.add_theme_font_size_override("font_size", 22)
+	_gate_code.add_theme_color_override("font_color", COLOR_ACCENT)
+	_gate_code.visible = false
+	col.add_child(_gate_code)
+	_gate_btn = Button.new()
+	_gate_btn.theme_type_variation = &"FilledButton"
+	_gate_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_gate_btn.pressed.connect(start_sign_in)
+	col.add_child(_gate_btn)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
+	col.add_child(row)
+	_gate_cancel = Button.new()
+	_gate_cancel.text = "Cancel"
+	_gate_cancel.flat = true
+	_gate_cancel.pressed.connect(func():
+		var sess := _session()
+		if sess != null:
+			sess.cancel_login()
+		_refresh_gate())
+	row.add_child(_gate_cancel)
+	var create := LinkButton.new()
+	create.text = "New to Blazium Games? Create an account"
+	create.underline = LinkButton.UNDERLINE_MODE_ON_HOVER
+	create.pressed.connect(func():
+		var sess := _session()
+		if sess != null:
+			sess.open_external_url("https://blazium.games/register"))
+	row.add_child(create)
+
+
+func _refresh_gate() -> void:
+	if _gate == null:
+		return
+	var signed_in := is_signed_in()
+	_gate.visible = not signed_in
+	_content.visible = signed_in
+	if signed_in:
+		var sess := _session()
+		var disp := str(sess.profile.get("display_name", ""))
+		if disp.is_empty():
+			disp = str(sess.profile.get("username", "Developer"))
+		_profile_label.text = disp + (" (offline)" if bool(sess.get("offline_mode")) else "")
+		if _games.is_empty() and _loaded_for != "loading":
+			reload()
+		if _section == Section.PUBLISH:
+			_publish_view.reload(_pending_publish_project)
+			_pending_publish_project = ""
+		return
+	close_detail_windows()
+	_games.clear()
+	_loaded_for = ""
+	var sess := _session()
+	var state: int = int(sess.login_state) if sess != null else 0
+	_gate_code.visible = false
+	_gate_cancel.visible = state in [1, 2, 3]
+	_gate_btn.disabled = state in [1, 2, 3]
+	match state:
+		1:
+			_gate_body.text = "Connecting to Blazium Games…"
+			_gate_btn.text = "Waiting for sign-in…"
+		2:
+			_gate_body.text = "Finish signing in in your browser. If it didn't open, use Sign in again."
+			if sess != null and not str(sess.login_code).is_empty():
+				_gate_code.text = str(sess.login_code)
+				_gate_code.visible = true
+			_gate_btn.text = "Waiting for your browser…"
+		3:
+			_gate_body.text = str(sess.login_notice) if sess != null else ""
+			_gate_btn.text = "Waiting for your browser…"
+		5:
+			_gate_body.text = "Sign-in didn't finish: %s" % (str(sess.login_error) if sess != null else "")
+			_gate_btn.text = "Try again"
+		_:
+			_gate_body.text = "Your Developer Dashboard lives on Blazium Games: publish builds, follow crashes and player bug reports, and see how your games are doing."
+			_gate_btn.text = "Sign in"
+
+
+# --- Signed-in layout ------------------------------------------------------
+
+func _build_content() -> void:
+	_content = HBoxContainer.new()
+	_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_content.add_theme_constant_override("separation", 14)
+	add_child(_content)
+
+	var side := PanelContainer.new()
+	side.custom_minimum_size = Vector2(SIDEBAR_WIDTH, 0)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = COLOR_CARD
+	sb.set_corner_radius_all(10)
+	sb.set_content_margin_all(10)
+	side.add_theme_stylebox_override("panel", sb)
+	_content.add_child(side)
+	# Scrolls on short windows so the sidebar never sets the page height.
+	var side_scroll := ScrollContainer.new()
+	side_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	side.add_child(side_scroll)
+	var side_col := VBoxContainer.new()
+	side_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	side_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	side_col.add_theme_constant_override("separation", 4)
+	side_scroll.add_child(side_col)
+	var signed := Label.new()
+	signed.text = "Signed in as"
+	signed.add_theme_font_size_override("font_size", 12)
+	signed.add_theme_color_override("font_color", COLOR_MUTED)
+	side_col.add_child(signed)
+	_profile_label = Label.new()
+	_profile_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_profile_label.clip_text = true
+	_profile_label.add_theme_font_override("font", HEADER_FONT)
+	side_col.add_child(_profile_label)
+	side_col.add_child(_spacer(6))
+	var group := ButtonGroup.new()
+	for s in SECTIONS:
+		var b := Button.new()
+		b.text = str(s[1])
+		b.toggle_mode = true
+		b.button_group = group
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		b.pressed.connect(_select_section.bind(int(s[0])))
+		side_col.add_child(b)
+		_section_buttons[int(s[0])] = b
+	side_col.add_child(_spacer(8))
+	var web := Label.new()
+	web.text = "Open on the website"
+	web.add_theme_font_size_override("font_size", 12)
+	web.add_theme_color_override("font_color", COLOR_MUTED)
+	side_col.add_child(web)
+	for link_def in WEB_LINKS:
+		var lb := LinkButton.new()
+		lb.text = str(link_def[0])
+		lb.underline = LinkButton.UNDERLINE_MODE_ALWAYS
+		lb.tooltip_text = "Opens %s in your browser" % str(link_def[1])
+		var target_url: String = link_def[1]
+		lb.pressed.connect(func():
+			var sess := _session()
+			if sess != null:
+				sess.open_external_url(target_url))
+		side_col.add_child(lb)
+	var fill := Control.new()
+	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	side_col.add_child(fill)
+	var out := Button.new()
+	out.text = "Sign out"
+	out.flat = true
+	out.pressed.connect(func():
+		var sess := _session()
+		if sess != null:
+			sess.clear_session(false))
+	side_col.add_child(out)
+
+	var main := VBoxContainer.new()
+	main.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	main.add_theme_constant_override("separation", 8)
+	_content.add_child(main)
+	_game_row = HFlowContainer.new()
+	_game_row.add_theme_constant_override("h_separation", 8)
+	_game_row.add_theme_constant_override("v_separation", 6)
+	main.add_child(_game_row)
 	var lbl := Label.new()
-	lbl.text = "Game:"
-	top.add_child(lbl)
+	lbl.text = "Game"
+	_game_row.add_child(lbl)
 	_game_option = OptionButton.new()
+	_game_option.fit_to_longest_item = false
+	_game_option.custom_minimum_size = Vector2(220, 0)
 	_game_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_game_option.item_selected.connect(_on_game_selected)
-	top.add_child(_game_option)
+	_game_row.add_child(_game_option)
 	var refresh_btn := Button.new()
 	refresh_btn.text = "Refresh"
 	refresh_btn.pressed.connect(reload)
-	top.add_child(refresh_btn)
-	for link_def in [
-		["Web Dashboard", "https://blazium.games/dashboard"],
-		["Deploy Keys", "https://blazium.games/dashboard/deploy-keys"],
-		["Payouts", "https://blazium.games/dashboard/earnings"],
-	]:
-		var b := Button.new()
-		b.text = link_def[0]
-		var target_url: String = link_def[1]
-		b.pressed.connect(func():
-			if HubSession:
-				HubSession.open_external_url(target_url))
-		top.add_child(b)
-	add_child(top)
-
+	_game_row.add_child(refresh_btn)
 	_status_label = Label.new()
-	_status_label.text = "Sign in to view your Blazium Games Developer Dashboard."
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	add_child(_status_label)
+	_status_label.add_theme_color_override("font_color", COLOR_MUTED)
+	main.add_child(_status_label)
 
-	_tabs = TabContainer.new()
-	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	add_child(_tabs)
+	_sections = TabContainer.new()
+	_sections.tabs_visible = false
+	_sections.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_sections.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	main.add_child(_sections)
+	_sections.add_child(_build_overview())
+	_publish_view = PublishViewScript.new()
+	_publish_view.name = "Publish"
+	_publish_view.connect_games_requested.connect(func(p: String): connect_games_requested.emit(p))
+	_sections.add_child(_publish_view)
+	_sections.add_child(_build_crashes())
+	_sections.add_child(_build_bugs())
+	_sections.add_child(_build_analytics())
+	_select_section(Section.OVERVIEW)
 
-	# Overview / Lint / Channels / Builds
-	_overview_text = TextEdit.new()
-	_overview_text.name = "Overview & Channels"
-	_overview_text.editable = false
-	_tabs.add_child(_overview_text)
 
-	# Crashes tab
-	var crash_tab := VBoxContainer.new()
-	crash_tab.name = "Crashes"
-	crash_tab.add_theme_constant_override("separation", 8)
-	_tabs.add_child(crash_tab)
-	_crashes_list = ItemList.new()
-	_crashes_list.custom_minimum_size = Vector2(0, 140)
-	_crashes_list.item_selected.connect(_on_crash_selected)
-	crash_tab.add_child(_crashes_list)
-	var c_row := HBoxContainer.new()
-	var copy_stack_btn := Button.new()
-	copy_stack_btn.text = "Copy Stacktrace"
-	copy_stack_btn.pressed.connect(func():
-		DisplayServer.clipboard_set(_crash_stack_text.text)
-		_status_label.text = "Copied crash stacktrace to clipboard.")
-	c_row.add_child(copy_stack_btn)
-	crash_tab.add_child(c_row)
-	_crash_stack_text = TextEdit.new()
-	_crash_stack_text.editable = false
-	_crash_stack_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	crash_tab.add_child(_crash_stack_text)
+func _select_section(section: int) -> void:
+	_section = section
+	if _sections == null:
+		return
+	_sections.current_tab = section
+	for k in _section_buttons:
+		(_section_buttons[k] as Button).set_pressed_no_signal(k == section)
+	# Publish works per project, the other sections per Blazium Games title.
+	_game_row.visible = section != Section.PUBLISH
+	_status_label.visible = section != Section.PUBLISH
+	if section == Section.PUBLISH and is_signed_in():
+		_publish_view.reload(_pending_publish_project)
+		_pending_publish_project = ""
 
-	# Bug Tickets tab
-	var bugs_tab := VBoxContainer.new()
-	bugs_tab.name = "Bug Tickets"
-	bugs_tab.add_theme_constant_override("separation", 8)
-	_tabs.add_child(bugs_tab)
-	_bugs_list = ItemList.new()
-	_bugs_list.custom_minimum_size = Vector2(0, 140)
-	_bugs_list.item_selected.connect(_on_bug_selected)
-	bugs_tab.add_child(_bugs_list)
-	var b_row := HBoxContainer.new()
-	b_row.add_theme_constant_override("separation", 8)
-	for st_action in [["Mark Fixed", "fixed"], ["Close Ticket", "closed"], ["Reopen", "open"]]:
-		var btn := Button.new()
-		btn.text = st_action[0]
-		var next_st: String = st_action[1]
-		btn.pressed.connect(func(): _update_bug_status(next_st))
-		b_row.add_child(btn)
-	var log_btn := Button.new()
-	log_btn.text = "Load Attached Log"
-	log_btn.pressed.connect(_load_bug_log)
-	b_row.add_child(log_btn)
-	var shot_btn := Button.new()
-	shot_btn.text = "Open Screenshot"
-	shot_btn.pressed.connect(_open_bug_screenshot)
-	b_row.add_child(shot_btn)
-	bugs_tab.add_child(b_row)
-	_bug_detail_text = TextEdit.new()
-	_bug_detail_text.editable = false
-	_bug_detail_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	bugs_tab.add_child(_bug_detail_text)
 
-	# Analytics, Achievements, Stats & SAPI tab
-	_analytics_text = TextEdit.new()
-	_analytics_text.name = "Analytics & SAPI"
-	_analytics_text.editable = false
-	_tabs.add_child(_analytics_text)
+# --- Section builders -------------------------------------------------------
+
+func _spacer(h: float) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(0, h)
+	return c
+
+
+func _scroll_page(section_name: String) -> Array:
+	var scroll := ScrollContainer.new()
+	scroll.name = section_name
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 10)
+	scroll.add_child(col)
+	return [scroll, col]
+
+
+func _heading(text: String) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.theme_type_variation = &"SmallHeaderLabel"
+	l.add_theme_font_size_override("font_size", 18)
+	return l
+
+
+func _make_tree(columns: Array, min_height: float) -> Tree:
+	var t := Tree.new()
+	t.columns = columns.size()
+	t.hide_root = true
+	t.column_titles_visible = true
+	t.select_mode = Tree.SELECT_ROW
+	t.custom_minimum_size = Vector2(0, min_height)
+	# Tables on scrolling pages grow to fit their rows (no scroll box inside a scroll box).
+	t.set_meta("fit_rows", true)
+	for i in columns.size():
+		t.set_column_title(i, str(columns[i][0]))
+		t.set_column_expand(i, true)
+		t.set_column_expand_ratio(i, int(columns[i][1]))
+		t.set_column_clip_content(i, true)
+	return t
+
+
+func _tile(title: String, value: String) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.custom_minimum_size = Vector2(150, 0)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = COLOR_CARD
+	sb.set_corner_radius_all(10)
+	sb.set_content_margin_all(12)
+	p.add_theme_stylebox_override("panel", sb)
+	var col := VBoxContainer.new()
+	p.add_child(col)
+	var v := Label.new()
+	v.text = value
+	v.add_theme_font_override("font", HEADER_FONT)
+	v.add_theme_font_size_override("font_size", 22)
+	v.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	col.add_child(v)
+	var t := Label.new()
+	t.text = title
+	t.add_theme_font_size_override("font_size", 13)
+	t.add_theme_color_override("font_color", COLOR_MUTED)
+	col.add_child(t)
+	return p
+
+
+func _build_overview() -> Control:
+	var page := _scroll_page("Overview")
+	var col: VBoxContainer = page[1]
+	_tiles = HFlowContainer.new()
+	_tiles.add_theme_constant_override("h_separation", 10)
+	_tiles.add_theme_constant_override("v_separation", 10)
+	col.add_child(_tiles)
+	col.add_child(_heading("Release channels"))
+	_channels_tree = _make_tree([["Channel", 2], ["Version", 3], ["Build", 2], ["Updated", 2]], 120)
+	col.add_child(_channels_tree)
+	col.add_child(_heading("Recent builds"))
+	_builds_tree = _make_tree([["Version", 3], ["Platform", 2], ["Status", 2], ["Size", 2], ["Uploaded", 2]], 170)
+	col.add_child(_builds_tree)
+	col.add_child(_heading("Store page checks"))
+	_lint_label = Label.new()
+	_lint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(_lint_label)
+	return page[0]
+
+
+func _build_crashes() -> Control:
+	var col := VBoxContainer.new()
+	col.name = "Crashes"
+	col.add_theme_constant_override("separation", 8)
+	var bar := HFlowContainer.new()
+	bar.add_theme_constant_override("h_separation", 8)
+	bar.add_theme_constant_override("v_separation", 6)
+	col.add_child(bar)
+	_crash_search = LineEdit.new()
+	_crash_search.placeholder_text = "Search crashes or builds"
+	_crash_search.clear_button_enabled = true
+	_crash_search.custom_minimum_size = Vector2(220, 0)
+	_crash_search.text_changed.connect(func(_t): _show_crashes())
+	bar.add_child(_crash_search)
+	_crashes_tree = _make_tree([["Crash", 6], ["Count", 1], ["Build", 2], ["Last seen", 3]], 120)
+	_crashes_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_crashes_tree.remove_meta("fit_rows")
+	_crashes_tree.item_mouse_selected.connect(func(_pos, _btn): _open_selected(_crashes_tree, "crash"))
+	_crashes_tree.item_activated.connect(func(): _open_selected(_crashes_tree, "crash"))
+	col.add_child(_crashes_tree)
+	_crash_count_label = _hint_label()
+	col.add_child(_crash_count_label)
+	return col
+
+
+func _build_bugs() -> Control:
+	var col := VBoxContainer.new()
+	col.name = "Bug Tickets"
+	col.add_theme_constant_override("separation", 8)
+	var bar := HFlowContainer.new()
+	bar.add_theme_constant_override("h_separation", 8)
+	bar.add_theme_constant_override("v_separation", 6)
+	col.add_child(bar)
+	var group := ButtonGroup.new()
+	for f in [["open", "Open"], ["fixed", "Fixed"], ["closed", "Closed"], ["all", "All"]]:
+		var b := Button.new()
+		b.text = str(f[1])
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = str(f[0]) == _bug_filter
+		var key: String = f[0]
+		b.pressed.connect(func():
+			_bug_filter = key
+			_show_bugs())
+		bar.add_child(b)
+		_bug_filter_buttons[key] = b
+	_bug_search = LineEdit.new()
+	_bug_search.placeholder_text = "Search tickets or reporters"
+	_bug_search.clear_button_enabled = true
+	_bug_search.custom_minimum_size = Vector2(220, 0)
+	_bug_search.text_changed.connect(func(_t): _show_bugs())
+	bar.add_child(_bug_search)
+	_bugs_tree = _make_tree([["Status", 1], ["Title", 5], ["Reporter", 2], ["Reported", 2]], 120)
+	_bugs_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_bugs_tree.remove_meta("fit_rows")
+	_bugs_tree.item_mouse_selected.connect(func(_pos, _btn): _open_selected(_bugs_tree, "bug"))
+	_bugs_tree.item_activated.connect(func(): _open_selected(_bugs_tree, "bug"))
+	col.add_child(_bugs_tree)
+	_bug_count_label = _hint_label()
+	col.add_child(_bug_count_label)
+	return col
+
+
+func _hint_label() -> Label:
+	var l := Label.new()
+	l.add_theme_color_override("font_color", COLOR_MUTED)
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.clip_text = true
+	return l
+
+
+func _build_analytics() -> Control:
+	var page := _scroll_page("Analytics")
+	var col: VBoxContainer = page[1]
+	_analytics_tiles = HFlowContainer.new()
+	_analytics_tiles.add_theme_constant_override("h_separation", 10)
+	_analytics_tiles.add_theme_constant_override("v_separation", 10)
+	col.add_child(_analytics_tiles)
+	col.add_child(_heading("Achievements"))
+	_achievements_tree = _make_tree([["Achievement", 3], ["Unlocked by", 1]], 110)
+	col.add_child(_achievements_tree)
+	col.add_child(_heading("Stats"))
+	_stats_tree = _make_tree([["Stat", 3], ["Value", 1]], 110)
+	col.add_child(_stats_tree)
+	col.add_child(_heading("Event schemas"))
+	_schemas_tree = _make_tree([["Event", 2], ["Fields", 3]], 110)
+	col.add_child(_schemas_tree)
+	return page[0]
+
+
+# --- Data -------------------------------------------------------------------
+
+static func list_from(data: Variant, key: String) -> Array:
+	if typeof(data) == TYPE_ARRAY:
+		return data
+	if typeof(data) == TYPE_DICTIONARY:
+		for k in [key, "items", "data"]:
+			if typeof(data.get(k)) == TYPE_ARRAY:
+				return data[k]
+	return []
+
+
+static func human_size(n: Variant) -> String:
+	var v := float(n)
+	if v <= 0.0:
+		return ""
+	if v >= 1024.0 * 1024.0 * 1024.0:
+		return "%.1f GB" % (v / (1024.0 * 1024.0 * 1024.0))
+	if v >= 1024.0 * 1024.0:
+		return "%.1f MB" % (v / (1024.0 * 1024.0))
+	return "%.0f KB" % (v / 1024.0)
+
+
+const KEY_LABELS := {
+	"daily_active_users": "Daily active players",
+	"sessions_today": "Sessions today",
+	"avg_session_minutes": "Average session (minutes)",
+	"new_players_7d": "New players (last 7 days)",
+	"crash_free_sessions": "Crash-free sessions",
+	"retention_d1": "Came back the next day",
+	"retention_d7": "Came back within a week",
+}
+
+
+static func pretty_key(k: String) -> String:
+	if KEY_LABELS.has(k):
+		return str(KEY_LABELS[k])
+	return k.replace("_", " ").capitalize()
+
+
+## Height for a table that should show all its rows instead of scrolling inside the page.
+static func fitted_tree_height(row_count: int) -> float:
+	return 46.0 + 34.0 * maxi(1, row_count) + 10.0
+
+
+func _fill_tree(tree: Tree, rows: Array, keys: Array, empty_text: String) -> void:
+	if tree.has_meta("fit_rows"):
+		tree.custom_minimum_size.y = fitted_tree_height(rows.size())
+	tree.clear()
+	var root := tree.create_item()
+	if rows.is_empty():
+		var it := tree.create_item(root)
+		it.set_text(0, empty_text)
+		it.set_custom_color(0, COLOR_MUTED)
+		it.set_selectable(0, false)
+		return
+	for r in rows:
+		if typeof(r) != TYPE_DICTIONARY:
+			continue
+		var it := tree.create_item(root)
+		for i in keys.size():
+			var cell: Variant = keys[i].call(r) if keys[i] is Callable else r.get(str(keys[i]), "")
+			it.set_text(i, str(cell))
+			it.set_tooltip_text(i, str(cell))
+		it.set_metadata(0, r)
 
 
 func reload() -> void:
 	_game_option.clear()
 	_games.clear()
-	if HubSession == null or not HubSession.is_authenticated():
-		_status_label.text = "Sign in to Blazium Games to access the Developer Dashboard."
+	if not is_signed_in():
 		return
-	_status_label.text = "Loading games…"
+	_loaded_for = "loading"
+	_status_label.text = "Loading your games…"
 	var res: Dictionary = await HubSession.api_request_async(HTTPClient.METHOD_GET, "/private/games")
+	_loaded_for = ""
 	if not bool(res.get("ok", false)):
-		_status_label.text = "Could not load games: %s" % str(res.get("error", ""))
+		_status_label.text = "Couldn't load your games: %s" % str(res.get("error", ""))
 		return
-	var data: Variant = res.get("data", [])
-	var items: Array = data if typeof(data) == TYPE_ARRAY else (data.get("games", []) if typeof(data) == TYPE_DICTIONARY else [])
-	for g in items:
+	for g in list_from(res.get("data", []), "games"):
 		if typeof(g) != TYPE_DICTIONARY:
 			continue
 		var uid := str(g.get("uid", g.get("id", ""))).strip_edges()
@@ -153,9 +640,10 @@ func reload() -> void:
 		if uid.is_empty():
 			continue
 		_games.append({"uid": uid, "name": nm})
-		_game_option.add_item("%s (%s)" % [nm, uid])
+		_game_option.add_item(nm)
+		_game_option.set_item_tooltip(_game_option.item_count - 1, uid)
 	if _games.is_empty():
-		_status_label.text = "No games on this account yet."
+		_status_label.text = "No games on this account yet. Create one on blazium.games, then link a project from Publish."
 		return
 	_game_option.select(0)
 	_on_game_selected(0)
@@ -165,112 +653,184 @@ func _on_game_selected(idx: int) -> void:
 	if idx < 0 or idx >= _games.size():
 		return
 	_game_uid = str(_games[idx]["uid"])
-	_status_label.text = "Loading dashboard for %s…" % _games[idx]["name"]
+	_loaded_for = _game_uid
+	_status_label.text = "Loading %s…" % _games[idx]["name"]
 	await _load_overview()
 	await _load_crashes()
 	await _load_bugs()
 	await _load_analytics()
-	_status_label.text = "Loaded dashboard for %s." % _games[idx]["name"]
+	if _loaded_for == _game_uid:
+		_status_label.text = "%s · up to date" % _games[idx]["name"]
+
+
+func _fetch(path: String) -> Variant:
+	var res: Dictionary = await HubSession.api_request_async(HTTPClient.METHOD_GET, path % _game_uid)
+	return res.get("data", null) if bool(res.get("ok", false)) else null
 
 
 func _load_overview() -> void:
-	var lint: Dictionary = await HubSession.api_request_async(HTTPClient.METHOD_GET, "/private/games/%s/lint" % _game_uid)
-	var chans: Dictionary = await HubSession.api_request_async(HTTPClient.METHOD_GET, "/private/games/%s/channels" % _game_uid)
-	var builds: Dictionary = await HubSession.api_request_async(HTTPClient.METHOD_GET, "/private/games/%s/builds" % _game_uid)
-	_overview_text.text = "=== Listing Lint ===\n%s\n\n=== Channels ===\n%s\n\n=== Builds ===\n%s" % [
-		JSON.stringify(lint.get("data", {}), "  "),
-		JSON.stringify(chans.get("data", {}), "  "),
-		JSON.stringify(builds.get("data", {}), "  "),
-	]
+	var lint: Variant = await _fetch("/private/games/%s/lint")
+	var chans := list_from(await _fetch("/private/games/%s/channels"), "channels")
+	var builds := list_from(await _fetch("/private/games/%s/builds"), "builds")
+	var bugs := list_from(await _fetch("/private/games/%s/bugs"), "bugs")
+	var crashes := list_from(await _fetch("/private/games/%s/crashes"), "crashes")
+	for c in _tiles.get_children():
+		c.queue_free()
+	var live := ""
+	for c in chans:
+		if typeof(c) == TYPE_DICTIONARY and str(c.get("name", "")) in ["default", "stable", "live"]:
+			live = str(c.get("version", c.get("build_id", "")))
+	var open_bugs := bugs.filter(func(b): return typeof(b) == TYPE_DICTIONARY and str(b.get("status", "open")) == "open").size()
+	_tiles.add_child(_tile("Live version", live if not live.is_empty() else "None yet"))
+	_tiles.add_child(_tile("Builds", str(builds.size())))
+	_tiles.add_child(_tile("Open bug tickets", str(open_bugs)))
+	_tiles.add_child(_tile("Crash groups", str(crashes.size())))
+	_fill_tree(_channels_tree, chans, ["name", "version", "build_id", "updated_at"], "No release channels yet")
+	_fill_tree(_builds_tree, builds, [
+		func(b): return b.get("version", b.get("uid", "")),
+		"platform",
+		func(b): return b.get("status", b.get("scan_status", "")),
+		func(b): return human_size(b.get("size", 0)),
+		"created_at",
+	], "No builds uploaded yet")
+	var lines := PackedStringArray()
+	if typeof(lint) == TYPE_DICTIONARY:
+		for e in list_from(lint.get("errors", []), "errors"):
+			lines.append("Fix: " + (str(e.get("message", e)) if typeof(e) == TYPE_DICTIONARY else str(e)))
+		for w in list_from(lint.get("warnings", []), "warnings"):
+			lines.append("Tip: " + (str(w.get("message", w)) if typeof(w) == TYPE_DICTIONARY else str(w)))
+	_lint_label.text = "\n".join(lines) if not lines.is_empty() else "Your store page passes every check."
 
 
 func _load_crashes() -> void:
-	_crashes_list.clear()
-	_crash_stack_text.text = ""
-	var res: Dictionary = await HubSession.api_request_async(HTTPClient.METHOD_GET, "/private/games/%s/crashes" % _game_uid)
-	if not bool(res.get("ok", false)):
-		return
-	var data: Variant = res.get("data", [])
-	var items: Array = data if typeof(data) == TYPE_ARRAY else (data.get("crashes", []) if typeof(data) == TYPE_DICTIONARY else [])
-	for c in items:
-		if typeof(c) != TYPE_DICTIONARY:
-			continue
-		var cid := str(c.get("uid", c.get("id", "")))
-		var idx := _crashes_list.add_item("%s  ·  build=%s  ·  %s" % [cid, str(c.get("build_id", "")), str(c.get("created_at", ""))])
-		_crashes_list.set_item_metadata(idx, cid)
+	_crash_rows = list_from(await _fetch("/private/games/%s/crashes"), "crashes")
+	_show_crashes()
 
 
-func _on_crash_selected(idx: int) -> void:
-	_selected_crash_uid = str(_crashes_list.get_item_metadata(idx))
-	if _selected_crash_uid.is_empty():
-		return
-	var res: Dictionary = await HubSession.api_request_async(HTTPClient.METHOD_GET, "/private/games/%s/crashes/%s/stack" % [_game_uid, _selected_crash_uid])
-	_crash_stack_text.text = JSON.stringify(res.get("data", {}), "  ") if bool(res.get("ok", false)) else str(res.get("error", ""))
+static func matches_search(r: Dictionary, query: String, keys: Array) -> bool:
+	var q := query.strip_edges().to_lower()
+	if q.is_empty():
+		return true
+	for k in keys:
+		if str(r.get(k, "")).to_lower().contains(q):
+			return true
+	return false
+
+
+func _show_crashes() -> void:
+	var q := _crash_search.text
+	var rows := _crash_rows.filter(func(c): return typeof(c) == TYPE_DICTIONARY and matches_search(c, q, ["title", "signature", "build_id", "uid", "id"]))
+	_fill_tree(_crashes_tree, rows, [
+		func(c): return c.get("title", c.get("signature", c.get("uid", c.get("id", "")))),
+		func(c): return c.get("count", ""),
+		"build_id",
+		func(c): return c.get("last_seen", c.get("created_at", "")),
+	], "No crashes reported. Nice." if _crash_rows.is_empty() else "No crashes match your search.")
+	_crash_count_label.text = "%d crash groups · click one to open it in its own window" % rows.size() if not rows.is_empty() else ""
+
+
+static func bug_matches_filter(b: Dictionary, filter_key: String) -> bool:
+	return filter_key == "all" or str(b.get("status", "open")).to_lower() == filter_key
 
 
 func _load_bugs() -> void:
-	_bugs_list.clear()
-	_bug_detail_text.text = ""
-	var res: Dictionary = await HubSession.api_request_async(HTTPClient.METHOD_GET, "/private/games/%s/bugs" % _game_uid)
-	if not bool(res.get("ok", false)):
+	_bug_rows = list_from(await _fetch("/private/games/%s/bugs"), "bugs")
+	_show_bugs()
+
+
+func _show_bugs() -> void:
+	var q := _bug_search.text
+	var rows := _bug_rows.filter(func(b): return typeof(b) == TYPE_DICTIONARY \
+			and bug_matches_filter(b, _bug_filter) and matches_search(b, q, ["title", "reporter", "description", "uid", "id"]))
+	var empty := "No bug tickets yet"
+	if not _bug_rows.is_empty():
+		empty = "No %s tickets" % _bug_filter if q.strip_edges().is_empty() and _bug_filter != "all" else "No tickets match your search"
+	_fill_tree(_bugs_tree, rows, [
+		func(b): return str(b.get("status", "open")).capitalize(),
+		func(b): return b.get("title", b.get("uid", "")),
+		"reporter",
+		"created_at",
+	], empty)
+	_bug_count_label.text = "%d of %d tickets · click one to open it in its own window" % [rows.size(), _bug_rows.size()] if not rows.is_empty() else ""
+
+
+func _open_selected(tree: Tree, kind: String) -> void:
+	var it := tree.get_selected()
+	if it == null or typeof(it.get_metadata(0)) != TYPE_DICTIONARY:
 		return
-	var data: Variant = res.get("data", [])
-	var items: Array = data if typeof(data) == TYPE_ARRAY else (data.get("bugs", []) if typeof(data) == TYPE_DICTIONARY else [])
-	for b in items:
-		if typeof(b) != TYPE_DICTIONARY:
-			continue
-		var buid := str(b.get("uid", b.get("id", "")))
-		var idx := _bugs_list.add_item("[%s] %s" % [str(b.get("status", "open")), str(b.get("title", buid))])
-		_bugs_list.set_item_metadata(idx, b)
+	tree.deselect_all()
+	open_detail_window(kind, it.get_metadata(0))
 
 
-func _on_bug_selected(idx: int) -> void:
-	var b: Variant = _bugs_list.get_item_metadata(idx)
-	if typeof(b) != TYPE_DICTIONARY:
-		return
-	_selected_bug_uid = str(b.get("uid", b.get("id", "")))
-	_bug_detail_text.text = JSON.stringify(b, "  ")
+## Open a bug ticket or crash in its own window, or bring it forward if it is open already.
+func open_detail_window(kind: String, record: Dictionary) -> Window:
+	var rid := DetailWindowScript.record_id_of(record)
+	var key := DetailWindowScript.window_key(kind, _game_uid, rid)
+	var existing: Variant = _detail_windows.get(key)
+	if existing != null and is_instance_valid(existing):
+		var ew: Window = existing
+		ew.grab_focus()
+		return ew
+	var w: Window = DetailWindowScript.new()
+	w.setup(kind, _game_uid, _game_option.get_item_text(_game_option.selected) if _game_option.selected >= 0 else "", record)
+	var main_win := get_window()
+	var step := 32 * (_next_window_offset % 6)
+	_next_window_offset += 1
+	w.size = Vector2i(780, 640)
+	w.position = main_win.position + Vector2i(80 + step, 60 + step)
+	if not w.force_native:
+		# Embedded (screen recordings): place it inside the Hub window, clear of the caption bar.
+		var area := Vector2i(get_viewport().get_visible_rect().size)
+		w.size = Vector2i(mini(860, area.x - 120), mini(560, area.y - 150))
+		w.position = Vector2i((area.x - w.size.x) / 2 + step, 56 + step)
+	w.record_changed.connect(_on_detail_record_changed)
+	w.tree_exited.connect(func(): _detail_windows.erase(key))
+	_detail_windows[key] = w
+	add_child(w)
+	w.show()
+	_status_label.text = "Opened %s in a new window." % ("the ticket" if kind == "bug" else "the crash")
+	return w
 
 
-func _update_bug_status(next_status: String) -> void:
-	if _selected_bug_uid.is_empty() or _game_uid.is_empty():
-		return
-	var res: Dictionary = await HubSession.api_request_async(
-		HTTPClient.METHOD_PUT,
-		"/private/games/%s/bugs/%s" % [_game_uid, _selected_bug_uid],
-		{"status": next_status}
-	)
-	_status_label.text = "Bug %s marked %s." % [_selected_bug_uid, next_status] if bool(res.get("ok", false)) else str(res.get("error", ""))
-	await _load_bugs()
+func close_detail_windows() -> void:
+	for w in _detail_windows.values():
+		if is_instance_valid(w):
+			w.queue_free()
+	_detail_windows.clear()
 
 
-func _load_bug_log() -> void:
-	if _selected_bug_uid.is_empty() or _game_uid.is_empty():
-		return
-	var res: Dictionary = await HubSession.api_request_async(HTTPClient.METHOD_GET, "/private/games/%s/bugs/%s/log" % [_game_uid, _selected_bug_uid])
-	if bool(res.get("ok", false)):
-		_bug_detail_text.text += "\n\n--- Attached Log ---\n" + JSON.stringify(res.get("data", {}), "  ")
+func open_window_count() -> int:
+	var n := 0
+	for w in _detail_windows.values():
+		if is_instance_valid(w):
+			n += 1
+	return n
 
 
-func _open_bug_screenshot() -> void:
-	if _selected_bug_uid.is_empty() or _game_uid.is_empty():
-		return
-	var res: Dictionary = await HubSession.api_request_async(HTTPClient.METHOD_GET, "/private/games/%s/bugs/%s/screenshot" % [_game_uid, _selected_bug_uid])
-	if bool(res.get("ok", false)):
-		var data: Variant = res.get("data", {})
-		var url := str(data.get("url", "")) if typeof(data) == TYPE_DICTIONARY else ""
-		if not url.is_empty():
-			OS.shell_open(url)
+func _on_detail_record_changed(kind: String, _record_id: String) -> void:
+	if kind == "bug":
+		await _load_bugs()
+		if _section == Section.OVERVIEW:
+			_load_overview()
 
 
 func _load_analytics() -> void:
-	var an: Dictionary = await HubSession.api_request_async(HTTPClient.METHOD_GET, "/private/games/%s/analytics" % _game_uid)
-	var sch: Dictionary = await HubSession.api_request_async(HTTPClient.METHOD_GET, "/private/games/%s/analytics/schemas" % _game_uid)
-	var ach: Dictionary = await HubSession.api_request_async(HTTPClient.METHOD_GET, "/private/games/%s/achievements" % _game_uid)
-	var st: Dictionary = await HubSession.api_request_async(HTTPClient.METHOD_GET, "/private/games/%s/stats" % _game_uid)
-	_analytics_text.text = "=== Analytics ===\n%s\n\n=== Event Schemas ===\n%s\n\n=== Achievements ===\n%s\n\n=== Stats ===\n%s" % [
-		JSON.stringify(an.get("data", {}), "  "),
-		JSON.stringify(sch.get("data", {}), "  "),
-		JSON.stringify(ach.get("data", {}), "  "),
-		JSON.stringify(st.get("data", {}), "  "),
-	]
+	var an: Variant = await _fetch("/private/games/%s/analytics")
+	var sch := list_from(await _fetch("/private/games/%s/analytics/schemas"), "schemas")
+	var ach := list_from(await _fetch("/private/games/%s/achievements"), "achievements")
+	var st := list_from(await _fetch("/private/games/%s/stats"), "stats")
+	for c in _analytics_tiles.get_children():
+		c.queue_free()
+	if typeof(an) == TYPE_DICTIONARY:
+		for k in an.keys():
+			var v: Variant = an[k]
+			if typeof(v) in [TYPE_INT, TYPE_FLOAT, TYPE_STRING]:
+				_analytics_tiles.add_child(_tile(pretty_key(str(k)), str(v)))
+	if _analytics_tiles.get_child_count() == 0:
+		var none := Label.new()
+		none.text = "No analytics yet. They show up once players start sessions."
+		none.add_theme_color_override("font_color", COLOR_MUTED)
+		_analytics_tiles.add_child(none)
+	_fill_tree(_achievements_tree, ach, [func(a): return a.get("name", a.get("title", "")), "unlocked_by"], "No achievements defined")
+	_fill_tree(_stats_tree, st, [func(x): return pretty_key(str(x.get("name", ""))), "value"], "No stats defined")
+	_fill_tree(_schemas_tree, sch, ["name", func(s): return ", ".join(PackedStringArray(list_from(s.get("fields", []), "fields").map(func(f): return str(f))))], "No custom event schemas")
