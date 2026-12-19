@@ -26,7 +26,17 @@ func test_012_hub_remote_secret_autoload_ready() -> void:
 		HubRemoteSecret._bootstrap()
 	assert_false(str(HubRemoteSecret.get_token()).is_empty(), "token populated after bootstrap")
 	assert_eq(int(HubRemoteSecret.get_port()), 39218, "default hub remote port")
-	assert_true(FileAccess.file_exists(HubRemoteSecret.resolve_config_path()), "hub_remote.json written")
+	# The Hub uses the first valid secret: per-user, else the installer's machine-wide file
+	# (ProgramData or /etc). Only the path it actually picked has to exist.
+	var effective := str(HubRemoteSecret.config_path)
+	assert_false(effective.is_empty(), "hub_remote.json path resolved")
+	assert_true(FileAccess.file_exists(effective), "hub_remote.json written")
+	assert_true(
+		effective == HubRemoteSecret.resolve_user_config_path()
+			or effective == HubRemoteSecret.resolve_machine_config_path()
+			or effective == str(HubRemoteSecret.path_override),
+		"hub_remote.json is the user, machine, or override path"
+	)
 
 	if not ClassDB.class_exists("RemoteControlServer"):
 		return
