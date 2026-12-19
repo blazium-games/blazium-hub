@@ -40,7 +40,7 @@ var _article_textures: Array[Texture2D] = []
 var _covers: Dictionary = {} # url -> Texture2D
 var _cards: Array = []
 var _covers_running := false
-var _active_filter: String = "all" # all | engine | games | jams
+var _active_filter: String = "engine" # all | engine | games | jams (Engine by default)
 var _filter_buttons: Dictionary = {}
 
 
