@@ -32,6 +32,8 @@ const EYE_ICON := preload("res://assets/icons/eye.svg")
 const EYE_OFF_ICON := preload("res://assets/icons/eye_off.svg")
 const EDIT_ICON := preload("res://assets/icons/edit.svg")
 const HIDDEN_PATH_PREFIX := "****/"
+const HubProject = preload("res://scripts/gdscript/hub_project.gd")
+const DEFAULT_PROJECT_ICON := preload("res://icon.svg")
 
 @export var project_name: String:
 	set(v):
@@ -44,13 +46,8 @@ const HIDDEN_PATH_PREFIX := "****/"
 		project_path = v
 		if is_node_ready():
 			_refresh_path_label()
-			var icon_path: String = project_path.path_join("icon.svg")
-			if FileAccess.file_exists(icon_path):
-				var _str: String = FileAccess.get_file_as_string(icon_path)
-				var image = Image.new()
-				image.load_svg_from_string(_str)
-				var tex: ImageTexture = ImageTexture.create_from_image(image)
-				project_icon_texture_rect.texture = tex
+			var image := HubProject.load_project_icon(project_path)
+			project_icon_texture_rect.texture = ImageTexture.create_from_image(image) if image != null else DEFAULT_PROJECT_ICON
 
 var pinned_version: String = ""
 var last_opened: String = ""
