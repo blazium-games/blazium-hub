@@ -1,0 +1,128 @@
+name: Publish Hub installers to Blazium Games
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+    secrets:
+      BLAZIUM_ACCESS_TOKEN:
+        required: true
+      BLAZIUM_SECRET_KEY:
+        required: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Retry the latest signed release (version without v)"
+        type: string
+        required: true
+      completed_builds:
+        description: 'Already uploaded targets to verify instead of uploading again, e.g. {"windows/x86_64":"build-uuid"}'
+        type: string
+        default: '{}'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hub-store-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  installers:
+    env:
+      VER: ${{ inputs.version }}
+      COMPLETED: ${{ inputs.completed_builds || '{}' }}
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Install chauffeur
+        run: |
+          set -euo pipefail
+          npm install -g @blazium-games/cli
+          chauffeur --version
+
+      - name: Download all Hub installers
+        if: inputs.completed_builds == ''
+        uses: actions/download-artifact@v8
+        with:
+          pattern: '{linux-deb-signed-*,windows-installer-*}'
+          path: artifacts
+          merge-multiple: true
+
+      - name: Recover installers from the published release
+        if: inputs.completed_builds != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" == "v$VER" ]]
+          jq -e 'type == "object" and all(.[]; type == "string" and test("^[a-f0-9-]{36}$"))' <<<"$COMPLETED" >/dev/null
+          gh release download "v$VER" --repo "$GITHUB_REPOSITORY" --dir artifacts \
+            --pattern "BlaziumHub-Setup-$VER-x86_64.exe" --pattern "BlaziumHub-Setup-$VER-x86_32.exe" \
+            --pattern "blazium-hub_${VER}_amd64.deb" --pattern "blazium-hub_${VER}_i386.deb"
+
+      - name: Upload Windows and Linux builds to Blazium Games via chauffeur
+        env:
+          BLAZIUM_ACCESS_TOKEN: ${{ secrets.BLAZIUM_ACCESS_TOKEN }}
+          BLAZIUM_SECRET_KEY: ${{ secrets.BLAZIUM_SECRET_KEY }}
+        run: |
+          set -euo pipefail
+          [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test -n "$BLAZIUM_ACCESS_TOKEN"
+          test -n "$BLAZIUM_SECRET_KEY"
+
+          upload_one() {
+            local os="$1"
+            local arch="$2"
+            local file="$3"
+            if [ -z "$file" ] || [ ! -f "$file" ]; then
+              echo "::error::Missing ${os}/${arch} installer"
+              exit 1
+            fi
+            local upload build_id
+            build_id=$(jq -r --arg target "$os/$arch" '.[$target] // empty' <<<"$COMPLETED")
+            if [[ -z "$build_id" ]]; then
+              cat > "addfiles-${os}-${arch}.yml" <<EOF
+          version: v1
+          spec: addfiles
+          asset:
+              type: release
+              version: "${VER}"
+              title: "Blazium Hub ${VER}"
+              description: "Official Blazium Hub installer for ${os} ${arch}."
+              channel: stable
+              os: ${os}
+              arch: ${arch}
+              files:
+                  - file: "${file}"
+          EOF
+              upload=$(chauffeur addfiles --asset "addfiles-${os}-${arch}.yml" --os "$os" --arch "$arch" --channel stable --external-id "$VER" --json)
+              build_id=$(jq -er '.builds[0].build_id | select(type=="string" and length>0)' <<<"$upload")
+            else
+              echo "Rechecking already uploaded $os/$arch"
+            fi
+            # No events are written. A fallback match would hide a broken upload.
+            local response status
+            response=$(curl -fsS --max-time 30 -w '\n%{http_code}' \
+              -H "X-App-Id: 3bc330b6-0395-4c1b-a4f1-62559c174ed5" -H "X-Build-Id: $VER" \
+              -H "Content-Type: application/json" --data-binary "$(jq -cn --arg os "$os" --arg arch "$arch" --arg channel "stable" \
+                '{events:[], os:$os, arch:$arch, channel:$channel}')" \
+              https://api.blazium.online/api/v1/public/events)
+            status="${response##*$'\n'}"
+            if [[ "$status" != 202 ]] || ! jq -e --arg expected "$build_id" \
+              '.ok == true and .count == 0 and .unregistered == false and .build_id == $expected' \
+              <<<"${response%$'\n'*}" >/dev/null; then
+              echo "::error::Build identity check failed for $os/$arch on stable (HTTP $status)" >&2
+              exit 1
+            fi
+            echo "Verified telemetry build $build_id for $os/$arch on stable"
+          }
+
+          upload_one windows x86_64 "$(find artifacts -type f -name 'BlaziumHub-Setup-*-x86_64.exe' | head -n1 || true)"
+          upload_one windows x86 "$(find artifacts -type f -name 'BlaziumHub-Setup-*-x86_32.exe' | head -n1 || true)"
+          upload_one linux x86_64 "$(find artifacts -type f -name 'blazium-hub_*_amd64.deb' | head -n1 || true)"
+          upload_one linux x86 "$(find artifacts -type f -name 'blazium-hub_*_i386.deb' | head -n1 || true)"
