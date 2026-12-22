@@ -1,0 +1,50 @@
+extends AutoworkTest
+
+const Wizard = preload("res://scripts/gdscript/connect_games_wizard.gd")
+const GAME := "11111111-1111-4111-8111-111111111111"
+const OTHER := "22222222-2222-4222-8222-222222222222"
+const POLICY := "https://example.org/privacy"
+
+
+func test_022_project_reporting() -> void:
+	var file := OS.get_cache_dir().path_join("hub-project-%s.cfg" % Time.get_ticks_usec())
+	var cfg := ConfigFile.new()
+	cfg.set_value("application", "config/name", "Test project")
+	assert_eq(cfg.save(file), OK, "create isolated project")
+	assert_eq(Wizard._configure_project(file, GAME, false, true, true, ""), "", "link only")
+	cfg.load(file)
+	assert_false(cfg.has_section_key("application", "analytics/enabled"), "no implicit analytics")
+	assert_false(cfg.has_section_key("application", "crash_reporter/enabled"), "no implicit crashes")
+	for bad in ["", "http://example.org", "https://a@b.org", "https://example.org/x?t=1", "https://localhost"]:
+		assert_true(Wizard._configure_project(file, OTHER, true, true, true, bad).contains("HTTPS"), "reject unsafe policy")
+	cfg.load(file)
+	assert_eq(cfg.get_value("blazium", "game/game_uid"), GAME, "invalid policy leaves the original link")
+	assert_eq(Wizard._configure_project(file, GAME, true, true, false, POLICY), "", "crashes only")
+	cfg.load(file)
+	assert_eq(cfg.get_value("application", "crash_reporter/upload_mode"), 2, "sidecar")
+	assert_true(cfg.get_value("application", "crash_reporter/require_user_consent"), "crash consent")
+	assert_false(cfg.get_value("application", "crash_reporter/include_logs"), "no logs")
+	assert_false(cfg.get_value("application", "analytics/enabled"), "separate analytics choice")
+	assert_eq(cfg.get_value("application", "config/version"), "0.1.0", "first version")
+	assert_true(cfg.get_value("blazium", "game/export_build_manifest"), "generate upload manifest")
+	assert_true(Wizard._configure_project(file, OTHER, false, false, false, "").contains("another game"), "no stale reporting target")
+	cfg.set_value("application", "config/version", "2.0.0-beta")
+	cfg.set_value("application", "analytics/build_id", "stale")
+	cfg.save(file)
+	assert_eq(Wizard._configure_project(file, OTHER, true, false, true, POLICY), "", "analytics only")
+	cfg.load(file)
+	assert_eq(cfg.get_value("application", "crash_reporter/upload_mode"), 0, "disable sidecar")
+	assert_true(cfg.get_value("application", "analytics/enabled"), "enable launch events")
+	assert_true(cfg.get_value("application", "analytics/anonymous"), "anonymous")
+	assert_true(cfg.get_value("application", "analytics/require_user_consent"), "analytics consent")
+	assert_false(cfg.get_value("application", "analytics/install_health"), "no installation ID")
+	assert_eq(cfg.get_value("application", "crash_reporter/app_id"), OTHER, "effective app")
+	assert_eq(cfg.get_value("application", "analytics/app_id"), OTHER, "analytics app")
+	assert_eq(cfg.get_value("application", "analytics/build_id"), "", "inherit the release version")
+	assert_eq(cfg.get_value("application", "config/version"), "2.0.0-beta", "preserve existing version")
+	assert_eq(cfg.get_value("application", "config/name"), "Test project", "unrelated settings")
+	assert_eq(Wizard._configure_project(file, GAME, true, false, false, ""), "", "disable")
+	cfg.load(file)
+	assert_false(cfg.get_value("application", "analytics/enabled"), "off")
+	assert_false(cfg.get_value("blazium", "game/export_build_manifest"), "stop writing manifests")
+	DirAccess.remove_absolute(file)
