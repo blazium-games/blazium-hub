@@ -1,6 +1,6 @@
 extends VBoxContainer
 ## Learn & AI Setup page:
-## - AI Agent Setup toggles (Claude, Cursor, Codex, Grok; Global vs Project scope; Skills + MCP)
+## - Local coding clients reported by the installed Blazium CLI
 ## - Unified docs search (Engine docs + docs.blazium.games)
 ## - Tutorial starters, blazium_examples quick cards, and video/quick-start guides
 
@@ -9,6 +9,11 @@ const GAMES_DOCS_URL := "https://docs.blazium.games"
 const GAMES_LLMS_TXT := "https://docs.blazium.games/llms.txt"
 
 var _scope_option: OptionButton
+var _project_option: OptionButton
+var _agent_row: HFlowContainer
+var _configure_button: Button
+var _reload_button: Button
+var _busy := false
 var _agent_checks: Dictionary = {} # id -> CheckBox
 var _ai_status: Label
 var _docs_search: LineEdit
@@ -37,7 +42,7 @@ func _build_ui() -> void:
 
 	# 1. AI Agent Setup Card
 	var ai_hdr := Label.new()
-	ai_hdr.text = "Set up your AI coding agent"
+	ai_hdr.text = "Blazium Engine coding agents"
 	ai_hdr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ai_hdr.theme_type_variation = &"SmallHeaderLabel"
 	_body.add_child(ai_hdr)
@@ -50,27 +55,46 @@ func _build_ui() -> void:
 	ai_row.add_child(scope_lbl)
 	_scope_option = OptionButton.new()
 	_scope_option.fit_to_longest_item = false
-	_scope_option.tooltip_text = "All my projects: installs into your home folder (~/).\nThis project only: installs into the current project's folder."
+	_scope_option.tooltip_text = "All my projects: installs into your home folder (~/).\nOne project: choose a registered project."
 	_scope_option.add_item("All my projects")
-	_scope_option.add_item("This project only")
+	_scope_option.add_item("One project")
 	ai_row.add_child(_scope_option)
 
-	for pair in [["claude", "Claude Code"], ["cursor", "Cursor"], ["codex", "Codex CLI"], ["grok", "Grok"]]:
-		var cb := CheckBox.new()
-		cb.text = pair[1]
-		var aid: String = pair[0]
-		cb.toggled.connect(func(on: bool): _on_agent_toggled(aid, on))
-		_agent_checks[aid] = cb
-		ai_row.add_child(cb)
-
-	var mcp_btn := Button.new()
-	mcp_btn.text = "Configure Engine + Games MCP"
-	mcp_btn.pressed.connect(_on_setup_mcp_all)
-	ai_row.add_child(mcp_btn)
+	_scope_option.item_selected.connect(func(_idx: int): _refresh_agent_states())
+	_project_option = OptionButton.new()
+	_project_option.fit_to_longest_item = false
+	_project_option.custom_minimum_size.x = 195
+	_project_option.visible = false
+	_project_option.item_selected.connect(func(_idx: int): _refresh_agent_states())
+	ai_row.add_child(_project_option)
+	_reload_button = Button.new()
+	_reload_button.text = "Refresh agents"
+	_reload_button.pressed.connect(_refresh_agent_states)
+	ai_row.add_child(_reload_button)
 	_body.add_child(ai_row)
 
+	_agent_row = HFlowContainer.new()
+	_agent_row.add_theme_constant_override("h_separation", 8)
+	_agent_row.add_theme_constant_override("v_separation", 4)
+	_body.add_child(_agent_row)
+
+	var actions := HFlowContainer.new()
+	actions.add_theme_constant_override("h_separation", 12)
+	actions.add_theme_constant_override("v_separation", 6)
+	_configure_button = Button.new()
+	_configure_button.text = "Configure editor MCP"
+	_configure_button.disabled = true
+	_configure_button.pressed.connect(_on_setup_mcp_all)
+	actions.add_child(_configure_button)
+	var games_link := LinkButton.new()
+	games_link.text = "Connect to Blazium Games"
+	games_link.tooltip_text = "Open separate sign-in instructions for the developer and player servers."
+	games_link.pressed.connect(func(): OS.shell_open(GAMES_DOCS_URL + "/docs/mcp"))
+	actions.add_child(games_link)
+	_body.add_child(actions)
+
 	_ai_status = Label.new()
-	_ai_status.text = "Tick an agent to install Blazium skills, subagents, and MCP config for it. Untick to remove them."
+	_ai_status.text = "Loading coding clients from the Blazium CLI…"
 	_ai_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_body.add_child(_ai_status)
 
@@ -130,7 +154,7 @@ func _build_ui() -> void:
 		["Blazium Examples (GitHub)", "https://github.com/blazium-games/blazium_examples"],
 		["Scripted API Examples", "https://github.com/blazium-games/scripted_api_examples"],
 		["Scripted Lobby Examples", "https://github.com/blazium-games/scripted_lobby_examples"],
-		["Publishing with Chauffeur", "https://docs.blazium.games/docs/chauffeur"],
+		["Publishing with Chauffeur", "https://docs.blazium.games/docs/cli"],
 	]:
 		var b := Button.new()
 		b.text = g[0]
@@ -143,7 +167,9 @@ func _build_ui() -> void:
 
 
 func ensure_loaded() -> void:
-	_refresh_agent_states()
+	if not _busy:
+		_refresh_projects()
+		_refresh_agent_states()
 	if _docs_index.size() <= 6:
 		_fetch_games_llms_index()
 
@@ -152,48 +178,174 @@ func _current_scope() -> String:
 	return "project" if _scope_option.selected == 1 else "global"
 
 
-func _refresh_agent_states() -> void:
-	var data: Variant = await HubCli.run_json_async(PackedStringArray(["skill", "list", "--scope", _current_scope()]))
-	if typeof(data) != TYPE_DICTIONARY:
-		return
-	for a in data.get("agents", []):
-		if typeof(a) != TYPE_DICTIONARY:
+func _project_dir() -> String:
+	if _project_option.selected <= 0:
+		return ""
+	return str(_project_option.get_item_metadata(_project_option.selected))
+
+
+func _refresh_projects() -> void:
+	var selected := _project_dir()
+	_project_option.clear()
+	_project_option.add_item("Choose a project…")
+	for project in HubState.projects_list:
+		if typeof(project) != TYPE_DICTIONARY:
 			continue
-		var id := str(a.get("id", ""))
-		if _agent_checks.has(id):
-			var cb: CheckBox = _agent_checks[id]
-			cb.set_pressed_no_signal(str(a.get("status", "")) == "installed")
+		var path := str(project.get("path", ""))
+		if not path.is_absolute_path():
+			continue
+		if path.get_file() == "project.godot":
+			path = path.get_base_dir()
+		_project_option.add_item(str(project.get("name", path.get_file())))
+		var idx := _project_option.item_count - 1
+		_project_option.set_item_metadata(idx, path)
+		_project_option.set_item_tooltip(idx, path)
+		if selected == path:
+			_project_option.select(idx)
 
 
-func _on_agent_toggled(agent_id: String, enabled: bool) -> void:
-	var scope := _current_scope()
-	var action := "install" if enabled else "remove"
-	_ai_status.text = "%s Blazium skills for %s (%s)…" % ["Installing" if enabled else "Removing", agent_id, scope]
-	var data: Variant = await HubCli.run_json_async(PackedStringArray(["skill", action, "--agent", agent_id, "--scope", scope]))
-	if data == null:
-		_ai_status.text = "Skill %s failed: %s" % [action, HubCli.get_last_error()]
+static func agent_args(action: String, scope: String, directory: String, id: String = "") -> PackedStringArray:
+	var args := PackedStringArray(["skill", action, "--scope", scope])
+	if scope == "project":
+		if not directory.is_absolute_path() or not FileAccess.file_exists(directory.path_join("project.godot")):
+			return PackedStringArray()
+		args.append_array(PackedStringArray(["--project-dir", directory]))
+	if not id.is_empty():
+		args.append_array(PackedStringArray(["--agent", id]))
+	return args
+
+
+static func agent_rows(data: Variant) -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	if typeof(data) != TYPE_DICTIONARY or typeof(data.get("agents")) != TYPE_ARRAY:
+		return rows
+	var seen := {}
+	for entry in data.agents:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var id := str(entry.get("id", "")).strip_edges()
+		var label := str(entry.get("name", "")).strip_edges()
+		if id.is_empty() or label.is_empty() or seen.has(id):
+			continue
+		seen[id] = true
+		rows.append(entry)
+	return rows
+
+
+func _set_busy(value: bool) -> void:
+	_busy = value
+	_scope_option.disabled = value
+	_project_option.disabled = value
+	_reload_button.disabled = value
+	var can_configure := false
+	for cb: CheckBox in _agent_checks.values():
+		cb.disabled = value
+		if cb.button_pressed and cb.get_meta("can_configure", false):
+			can_configure = true
+	_configure_button.disabled = value or not can_configure
+
+
+func _refresh_agent_states() -> void:
+	if _busy:
 		return
-	_ai_status.text = "%s Blazium skills for %s (%s)." % ["Installed" if enabled else "Removed", agent_id, scope]
+	_agent_checks.clear()
+	for child in _agent_row.get_children():
+		_agent_row.remove_child(child)
+		child.queue_free()
+	_project_option.visible = _current_scope() == "project"
+	var args := agent_args("list", _current_scope(), _project_dir())
+	_set_busy(true)
+	if args.is_empty():
+		_ai_status.text = "Choose an existing Blazium project before installing skills or configuring the editor."
+		_set_busy(false)
+		return
+	_ai_status.text = "Checking installed skills…"
+	var data: Variant = await HubCli.run_json_async(args)
+	var rows := agent_rows(data)
+	if rows.is_empty():
+		_ai_status.text = "No coding clients found. Install or update the Blazium CLI, then refresh. " + HubCli.get_last_error()
+		_set_busy(false)
+		return
+	for row in rows:
+		var id := str(row.id)
+		var cb := CheckBox.new()
+		cb.text = str(row.name)
+		cb.set_pressed_no_signal(str(row.get("status", "")) == "installed")
+		var available := not str(row.get("mcp_config_path", "")).is_empty()
+		cb.set_meta("can_configure", available)
+		cb.tooltip_text = "Install or remove this client's Engine skill."
+		if not available:
+			cb.tooltip_text += " Its MCP settings require the other scope."
+		cb.toggled.connect(_on_agent_toggled.bind(id))
+		_agent_checks[id] = cb
+		_agent_row.add_child(cb)
+	_ai_status.text = "Check a client to install the Engine skill. Uncheck to remove the skill. Editor MCP settings are applied separately."
+	_set_busy(false)
+
+
+func _on_agent_toggled(enabled: bool, id: String) -> void:
+	if _busy:
+		return
+	var cb: CheckBox = _agent_checks[id]
+	var action := "install" if enabled else "remove"
+	var args := agent_args(action, _current_scope(), _project_dir(), id)
+	if args.is_empty():
+		cb.set_pressed_no_signal(not enabled)
+		_ai_status.text = "Select an existing project before changing skills."
+		return
+	_set_busy(true)
+	_ai_status.text = "Updating the Engine skill for %s…" % cb.text
+	var data: Variant = await HubCli.run_json_async(args)
+	if typeof(data) != TYPE_DICTIONARY or not data.get("ok", false):
+		cb.set_pressed_no_signal(not enabled)
+		_ai_status.text = "Could not %s the skill for %s. %s" % [action, cb.text, HubCli.get_last_error()]
+	else:
+		_ai_status.text = "%s the Engine skill for %s." % ["Installed" if enabled else "Removed", cb.text]
+		if enabled and not cb.get_meta("can_configure", false):
+			_ai_status.text += " Select the other scope to configure editor MCP for this client."
+	_set_busy(false)
 
 
 func _on_setup_mcp_all() -> void:
-	var scope := _current_scope()
-	_ai_status.text = "Configuring Blazium MCP for selected agents…"
-	for id in _agent_checks.keys():
+	if _busy:
+		return
+	_set_busy(true)
+	var done := 0
+	var failures := PackedStringArray()
+	for id in _agent_checks:
 		var cb: CheckBox = _agent_checks[id]
-		if cb.button_pressed:
-			await HubCli.run_json_async(PackedStringArray(["skill", "mcp-setup", "--agent", str(id), "--scope", scope]))
-	_ai_status.text = "Configured Blazium MCP for selected agents."
+		if not cb.button_pressed:
+			continue
+		var args := agent_args("mcp-setup", _current_scope(), _project_dir(), str(id))
+		if args.is_empty():
+			failures.append(cb.text + " (choose an existing project)")
+			continue
+		if not cb.get_meta("can_configure", false):
+			var required := "all projects" if _current_scope() == "project" else "one project"
+			failures.append("%s (select %s)" % [cb.text, required])
+			continue
+		_ai_status.text = "Configuring the editor for %s…" % cb.text
+		var data: Variant = await HubCli.run_json_async(args)
+		if typeof(data) == TYPE_DICTIONARY and data.get("ok", false):
+			done += 1
+		else:
+			failures.append("%s (%s)" % [cb.text, HubCli.get_last_error()])
+	_ai_status.text = "Editor MCP configured for %d %s." % [done, "client" if done == 1 else "clients"]
+	if not failures.is_empty():
+		_ai_status.text += " Could not configure " + ", ".join(failures) + "."
+	elif done > 0:
+		_ai_status.text += " Set BLAZIUM_MCP_TOKEN in the client's private environment, then restart the client."
+	_set_busy(false)
 
 
 func _seed_default_docs() -> void:
 	_docs_index = [
-		{"title": "Getting Started with Blazium Engine", "url": "https://docs.blazium.app/getting-started"},
-		{"title": "GDScript & C# Scripting Guide", "url": "https://docs.blazium.app/scripting"},
-		{"title": "Exporting Projects & Templates", "url": "https://docs.blazium.app/exporting"},
-		{"title": "Blazium Games: Store & Publishing Overview", "url": "https://docs.blazium.games/docs/getting-started"},
-		{"title": "Scriptable Functionality (Scripted API & Lobbies)", "url": "https://docs.blazium.games/docs/scriptable"},
-		{"title": "Crash Reporter & Analytics Setup", "url": "https://docs.blazium.games/docs/crashes"},
+		{"title": "Getting Started with Blazium Engine", "url": "https://docs.blazium.app/getting_started/introduction/index.html"},
+		{"title": "GDScript & C# Scripting Guide", "url": "https://docs.blazium.app/tutorials/scripting/index.html"},
+		{"title": "Exporting Projects & Templates", "url": "https://docs.blazium.app/tutorials/export/index.html"},
+		{"title": "Publish a game on Blazium Games", "url": "https://docs.blazium.games/docs/intro"},
+		{"title": "Scripted APIs and lobbies", "url": "https://docs.blazium.games/docs/scriptable"},
+		{"title": "Set up crash reporting", "url": "https://docs.blazium.games/docs/crash-reporting"},
 	]
 	_filter_docs("")
 
