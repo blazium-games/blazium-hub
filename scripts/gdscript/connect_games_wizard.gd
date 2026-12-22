@@ -6,7 +6,7 @@ extends ConfirmationDialog
 signal connected_game(project_path: String, game_uid: String)
 
 const PLUGIN_RELEASE_API := "https://api.github.com/repos/blazium-games/games_plugin/releases/latest"
-const SETUP_GUIDE_URL := "https://docs.blazium.games/docs/getting-started"
+const SETUP_GUIDE_URL := "https://docs.blazium.games/docs/crash-reporting#connect-a-game-in-the-hub"
 const CREATE_GAME_URL := "https://blazium.games/dashboard"
 
 var _project_path: String = ""
