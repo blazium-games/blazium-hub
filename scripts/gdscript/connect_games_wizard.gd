@@ -217,7 +217,7 @@ func _update_preview(_toggle := false) -> void:
 	if crash or analytics:
 		if _new_version:
 			lines.append("This sets your first project version to 0.1.0.")
-		lines.append("Register the generated build manifest for version %s on Blazium Games." % _build)
+		lines.append("Reopen the project and export version %s. Register the .blazium-build.yml file with chauffeur build." % _build)
 	if crash:
 		lines.append("Ship the crash reporter with the game. Players review system and crash details before sending. This turns off logs and scene capture.")
 	if analytics:
@@ -249,8 +249,8 @@ static func _configure_project(proj_file: String, game_uid: String, configure: b
 			var web := RegEx.create_from_string("^https://([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\\.)+[A-Za-z]{2,63}(/[A-Za-z0-9._~/%+-]*)?$")
 			if policy.length() > 512 or not web.search(policy):
 				return "Use an HTTPS privacy link without credentials, a query or a fragment."
-			if not RegEx.create_from_string("^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$").search(version):
-				return "Set a project version such as 1.0.0 in Project Settings, then reopen Connect Project."
+			if not RegEx.create_from_string("^[A-Za-z0-9][A-Za-z0-9._+-]{0,31}$").search(version):
+				return "Use up to 32 characters for the version, such as 1.0.0, in Project Settings, then reopen Connect Project."
 			cfg.set_value("application", "config/version", version)
 			for feature in ["crash_reporter", "analytics"]:
 				cfg.set_value("application", feature + "/app_id", game_uid)
