@@ -7,7 +7,9 @@ const POLICY := "https://example.org/privacy"
 
 
 func test_022_project_reporting() -> void:
-	var file := OS.get_cache_dir().path_join("hub-project-%s.cfg" % Time.get_ticks_usec())
+	var directory := OS.get_user_data_dir().path_join("reporting-%s" % Time.get_ticks_usec())
+	assert_eq(DirAccess.make_dir_recursive_absolute(directory), OK, "create test directory")
+	var file := directory.path_join("project.godot")
 	var cfg := ConfigFile.new()
 	cfg.set_value("application", "config/name", "Test project")
 	assert_eq(cfg.save(file), OK, "create isolated project")
@@ -48,3 +50,4 @@ func test_022_project_reporting() -> void:
 	assert_false(cfg.get_value("application", "analytics/enabled"), "off")
 	assert_false(cfg.get_value("blazium", "game/export_build_manifest"), "stop writing manifests")
 	DirAccess.remove_absolute(file)
+	DirAccess.remove_absolute(directory)
