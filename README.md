@@ -60,7 +60,9 @@ Engine release notes and Blazium Games posts appear as cards with header images,
 
 ### Add-ons, docs and AI agents
 
-**Add-ons** lists first-party and community add-ons, with a details panel, and adds them to a project. **Learn** searches the docs, links to examples, and sets up Blazium skills for Claude Code, Cursor, Codex CLI or Grok, for all your projects or just one.
+**Add-ons** lists first-party and community add-ons, with a details panel, and adds them to a project. **Learn** searches the docs, links to examples, and lists the coding clients available in your installed Blazium CLI. Pick all projects or select one registered project. Check a client to install the Engine skill. Use **Configure editor MCP** to connect the selected clients. Provide `BLAZIUM_MCP_TOKEN` through the client's private environment. Removing a skill leaves its MCP settings alone.
+
+The [Blazium Games developer and player servers](https://docs.blazium.games/docs/mcp) use a separate OAuth sign-in. The Games link in Learn opens those instructions.
 
 <img src="docs/media/shot_addons.png" alt="Add-ons page" width="49%"> <img src="docs/media/shot_learn.png" alt="Learn page" width="49%">
 
@@ -133,8 +135,8 @@ Stuck? Ask in [Discord](https://blazium.app/chat) or read the [docs](https://doc
 | [BlaziumHub](https://github.com/blazium-games/blazium-hub) | Desktop program at `{autopf}\Blazium\Engine`. The installer bundles the CLI in `{autopf}\Blazium` and can download BlaziumLauncher. Engine builds track `blazium_4.8`. | Linux and Windows, x86_64 and x86_32. |
 | [Crash reporter](https://github.com/blazium-games/blazium_crash_reporter) | Sidecar UI for engine and Hub crash reports. Engine builds track `blazium_4.8`. | Linux and Windows, x86_64 and x86_32. Catalog: [crash_reporter.json](https://cdn.blazium.app/crash_reporter/crash_reporter.json) |
 | [Toolchain](https://github.com/blazium-games/blazium-toolchain) | PS1, PS2, N64, and Interactive DVD. `ps3` and `ps4` are reserved and do not ship. | Linux and Windows, x86_64 and x86_32. Catalog: [toolchain.json](https://cdn.blazium.app/toolchain/toolchain.json) |
-| [Skills](https://github.com/blazium-games/blazium-skills) | Agent skill packs for Claude, Cursor, Codex, and Grok. Own semver, separate from the 0.8.x API baseline. | Catalog: [skills.json](https://cdn.blazium.app/skills/skills.json) |
-| [Subagents](https://github.com/blazium-games/blazium-subagents) | Studio roster that loads those skills. Own semver. | Catalog: [subagents.json](https://cdn.blazium.app/subagents/subagents.json) |
+| [Skills](https://github.com/blazium-games/blazium-skills) | Agent skill packs for Claude, Cursor, Codex, and Grok. Own semver, separate from the 0.8.x API baseline. | Catalog: [skills.json](https://cdn.blazium.online/skills/skills.json) |
+| [Subagents](https://github.com/blazium-games/blazium-subagents) | Studio roster that loads those skills. Own semver. | Catalog: [subagents.json](https://cdn.blazium.online/subagents/subagents.json) |
 | [Blazium Games](https://blazium.games) | Separate store. BlaziumLauncher is installed at `{autopf}\Blazium\Games` by either installer. Store links go there, not to BlaziumHub. Upload with chauffeur (`@blazium-games/cli`). | Site [blazium.games](https://blazium.games), docs [docs.blazium.games](https://docs.blazium.games). |
 
 How this engine differs from Godot, Redot, Unity, and Unreal is in the [engine README](https://github.com/blazium-games/blazium).
