@@ -28,3 +28,47 @@ func test_022_requires_project_directory() -> void:
 		assert_eq(args[5], path)
 		assert_eq(args[7], "codex")
 	assert_eq(Learn.agent_args("list", "global", "").size(), 4)
+
+
+func test_022_large_inventory_uses_distinct_rows_and_one_shared_format() -> void:
+	var agents: Array = []
+	for index in range(17):
+		agents.append({"id": "client-%d" % index, "name": "Client %d" % index,
+			"status": "installed", "mcp_config_path": "client-%d.json" % index})
+	for version in ["opencode", "opencode-v1"]:
+		agents.append({"id": version, "name": version, "status": "installed", "mcp_config_path": "same.json"})
+	agents.append({"id": null, "name": "Invalid"})
+	agents.append({"id": "broken", "name": null})
+	agents.append({"id": " opencode ", "name": "Duplicate"})
+	var rows := Learn.agent_rows({"agents": agents})
+	assert_eq(rows.size(), 19)
+	var view := Learn.new()
+	view._build_ui()
+	view._show_agent_rows(rows)
+	view._set_busy(false)
+	assert_eq(view._agent_row.get_child_count(), 19)
+	assert_eq(view._opencode_format.visible, true)
+	assert_eq(view._configure_button.disabled, true)
+	for index in [1, 2, 3]:
+		view._opencode_format.select(index)
+		view._set_busy(false)
+		assert_eq(view._selected_for_setup("opencode"), index == 1)
+		assert_eq(view._selected_for_setup("opencode-v1"), index == 2)
+		assert_eq(view._selected_for_setup("client-3"), true)
+		assert_eq(view._configure_button.disabled, false)
+	view.free()
+
+
+func test_022_no_format_prompt_for_independent_targets() -> void:
+	var view := Learn.new()
+	view._build_ui()
+	view._show_agent_rows(Learn.agent_rows({"agents": [
+		{"id": "opencode", "name": "V2", "status": "installed", "mcp_config_path": "current.json"},
+		{"id": "opencode-v1", "name": "V1", "status": "installed", "mcp_config_path": "legacy.json"},
+	]}))
+	view._set_busy(false)
+	assert_eq(view._opencode_format.visible, false)
+	assert_eq(view._configure_button.disabled, false)
+	assert_eq(view._selected_for_setup("opencode"), true)
+	assert_eq(view._selected_for_setup("opencode-v1"), true)
+	view.free()
