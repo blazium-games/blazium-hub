@@ -72,3 +72,48 @@ func test_022_no_format_prompt_for_independent_targets() -> void:
 	assert_eq(view._selected_for_setup("opencode"), true)
 	assert_eq(view._selected_for_setup("opencode-v1"), true)
 	view.free()
+
+
+func test_022_picker_matches_cli_inventory() -> void:
+	const CLI_CLIENT_COUNT := 19
+	var directory := OS.get_environment("HUB_AGENT_INVENTORY")
+	if directory.is_empty() and OS.get_environment("GITHUB_ACTIONS") != "true":
+		pending("Set HUB_AGENT_INVENTORY to the CLI list directory to run this integration check")
+		return
+	if not assert_eq(directory.is_absolute_path(), true, "CLI inventories are required in CI"):
+		return
+
+	var global_labels := {}
+	for scope in ["global", "project"]:
+		var path := directory.path_join(scope + ".json")
+		var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+		var rows := Learn.agent_rows(data)
+		if not assert_eq(rows.size(), CLI_CLIENT_COUNT, scope + " distinct CLI clients"):
+			return
+		if not assert_eq(data.agents.size(), CLI_CLIENT_COUNT, scope + " raw CLI entries"):
+			return
+		assert_eq(data.get("ok"), true, scope + " CLI list succeeded")
+
+		var view := Learn.new()
+		view._build_ui()
+		view._scope_option.select(1 if scope == "project" else 0)
+		assert_eq(view._current_scope(), scope)
+		view._show_agent_rows(rows)
+		view._set_busy(false)
+		assert_eq(view._agent_row.get_child_count(), CLI_CLIENT_COUNT, scope + " controls")
+		assert_eq(view._agent_checks.size(), CLI_CLIENT_COUNT, scope + " distinct controls")
+		var labels := {}
+		for entry in data.agents:
+			var id := str(entry.id)
+			assert_eq(entry.get("scope"), scope, id + " CLI scope")
+			labels[id] = entry.name
+			var box: CheckBox = view._agent_checks.get(id)
+			var attached := box != null and box.get_parent() == view._agent_row
+			assert_eq(attached and box.visible and not box.disabled, true, scope + " " + id)
+			if box:
+				assert_eq(box.text, entry.name, scope + " " + id + " label")
+		if scope == "global":
+			global_labels = labels
+		else:
+			assert_eq(labels, global_labels, "both scopes offer the same clients")
+		view.free()
