@@ -11,8 +11,10 @@ on:
         required: true
       BLAZIUM_SECRET_KEY:
         required: true
+      # Supplied by the installers job's production environment. The parent
+      # workflow does not receive or pass this key.
       SYMBOL_UNWRAP_KEY:
-        required: true
+        required: false
   workflow_dispatch:
     inputs:
       version:
@@ -39,6 +41,7 @@ concurrency:
 
 jobs:
   installers:
+    environment: production
     env:
       VER: ${{ inputs.version }}
       COMPLETED: ${{ inputs.completed_builds || '{}' }}
