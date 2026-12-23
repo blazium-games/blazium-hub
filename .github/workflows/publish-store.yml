@@ -11,10 +11,16 @@ on:
         required: true
       BLAZIUM_SECRET_KEY:
         required: true
+      SYMBOL_UNWRAP_KEY:
+        required: true
   workflow_dispatch:
     inputs:
       version:
         description: "Retry the latest signed release (version without v)"
+        type: string
+        required: true
+      symbol_run_id:
+        description: Original build run with the signed Hub images and encrypted symbols
         type: string
         required: true
       completed_builds:
@@ -25,6 +31,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: hub-store-${{ inputs.version }}
@@ -42,6 +49,31 @@ jobs:
           set -euo pipefail
           npm install -g @blazium-games/cli
           chauffeur --version
+
+      - name: Fetch pinned release verifier
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: blazium-games/ci_cd
+          ref: d16a6a7c1f6ca879600e5984d5cca4e91bb80148
+          path: .ci/symbol-tools
+          persist-credentials: false
+          sparse-checkout: .github/actions/official-symbols
+
+      - name: Download native-symbols-* for release validation
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: native-symbols-*
+          path: private-symbols
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.symbol_run_id || github.run_id }}
+
+      - name: Download hub-image-* for release validation
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: hub-image-*
+          path: images
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.symbol_run_id || github.run_id }}
 
       - name: Download all Hub installers
         if: inputs.completed_builds == ''
@@ -69,6 +101,7 @@ jobs:
         env:
           BLAZIUM_ACCESS_TOKEN: ${{ secrets.BLAZIUM_ACCESS_TOKEN }}
           BLAZIUM_SECRET_KEY: ${{ secrets.BLAZIUM_SECRET_KEY }}
+          SYMBOL_UNWRAP_KEY: ${{ secrets.SYMBOL_UNWRAP_KEY }}
         run: |
           set -euo pipefail
           [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
@@ -105,6 +138,11 @@ jobs:
             else
               echo "Rechecking already uploaded $os/$arch"
             fi
+            local cpu="$arch" image
+            if [[ "$cpu" == x86 ]]; then cpu=x86_32; fi
+            image="images/hub-image-$os-$cpu/blazium-hub.$cpu"
+            if [[ "$os" == windows ]]; then image="images/hub-image-$os-$cpu/BlaziumHub.exe"; fi
+            BLAZIUM_GAMES_BUILD_ID="$build_id" python3 .ci/symbol-tools/.github/actions/official-symbols/official_symbols.py publish --binary "$image" --bundles private-symbols
             # No events are written. A fallback match would hide a broken upload.
             local response status
             response=$(curl -fsS --max-time 30 -w '\n%{http_code}' \
