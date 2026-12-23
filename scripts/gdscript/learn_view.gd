@@ -12,6 +12,8 @@ var _scope_option: OptionButton
 var _project_option: OptionButton
 var _agent_row: HFlowContainer
 var _configure_button: Button
+var _opencode_format: OptionButton
+var _format_hint: Label
 var _reload_button: Button
 var _busy := false
 var _agent_checks: Dictionary = {} # id -> CheckBox
@@ -78,9 +80,19 @@ func _build_ui() -> void:
 	_agent_row.add_theme_constant_override("v_separation", 4)
 	_body.add_child(_agent_row)
 
+	_format_hint = Label.new()
+	_format_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_format_hint.text = "Both OpenCode versions use the same configuration file. Choose one format or skip OpenCode."
+	_format_hint.visible = false
+	_body.add_child(_format_hint)
+
 	var actions := HFlowContainer.new()
 	actions.add_theme_constant_override("h_separation", 12)
 	actions.add_theme_constant_override("v_separation", 6)
+	_opencode_format = OptionButton.new()
+	_opencode_format.visible = false
+	_opencode_format.item_selected.connect(func(_index: int): _set_busy(_busy))
+	actions.add_child(_opencode_format)
 	_configure_button = Button.new()
 	_configure_button.text = "Configure editor MCP"
 	_configure_button.disabled = true
@@ -223,13 +235,24 @@ static func agent_rows(data: Variant) -> Array[Dictionary]:
 	for entry in data.agents:
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
-		var id := str(entry.get("id", "")).strip_edges()
+		if typeof(entry.get("id")) != TYPE_STRING or typeof(entry.get("name")) != TYPE_STRING:
+			continue
+		var id := str(entry.id).strip_edges()
 		var label := str(entry.get("name", "")).strip_edges()
 		if id.is_empty() or label.is_empty() or seen.has(id):
 			continue
 		seen[id] = true
-		rows.append(entry)
+		var row: Dictionary = entry.duplicate()
+		row.id = id
+		row.name = label
+		rows.append(row)
 	return rows
+
+
+func _selected_for_setup(id: String) -> bool:
+	if not _opencode_format.visible or id not in ["opencode", "opencode-v1"]:
+		return true
+	return _opencode_format.selected > 0 and _opencode_format.get_selected_metadata() == id
 
 
 func _set_busy(value: bool) -> void:
@@ -237,17 +260,23 @@ func _set_busy(value: bool) -> void:
 	_scope_option.disabled = value
 	_project_option.disabled = value
 	_reload_button.disabled = value
+	_opencode_format.disabled = value
 	var can_configure := false
-	for cb: CheckBox in _agent_checks.values():
+	for id in _agent_checks:
+		var cb: CheckBox = _agent_checks[id]
 		cb.disabled = value
-		if cb.button_pressed and cb.get_meta("can_configure", false):
+		if cb.button_pressed and cb.get_meta("can_configure", false) and _selected_for_setup(id):
 			can_configure = true
-	_configure_button.disabled = value or not can_configure
+	var needs_choice := _opencode_format.visible and _opencode_format.selected <= 0
+	_configure_button.disabled = value or needs_choice or not can_configure
 
 
 func _refresh_agent_states() -> void:
 	if _busy:
 		return
+	_opencode_format.visible = false
+	_format_hint.visible = false
+	_opencode_format.clear()
 	_agent_checks.clear()
 	for child in _agent_row.get_children():
 		_agent_row.remove_child(child)
@@ -266,12 +295,22 @@ func _refresh_agent_states() -> void:
 		_ai_status.text = "No coding clients found. Install or update the Blazium CLI, then refresh. " + HubCli.get_last_error()
 		_set_busy(false)
 		return
+	_show_agent_rows(rows)
+	_ai_status.text = "Check a client to install the Engine skill. Uncheck to remove the skill. Editor MCP settings are applied separately."
+	_set_busy(false)
+
+
+func _show_agent_rows(rows: Array[Dictionary]) -> void:
+	var formats := {}
 	for row in rows:
 		var id := str(row.id)
 		var cb := CheckBox.new()
 		cb.text = str(row.name)
 		cb.set_pressed_no_signal(str(row.get("status", "")) == "installed")
-		var available := not str(row.get("mcp_config_path", "")).is_empty()
+		var target := str(row.mcp_config_path).strip_edges() if typeof(row.get("mcp_config_path")) == TYPE_STRING else ""
+		var available := not target.is_empty()
+		if cb.button_pressed and available and id in ["opencode", "opencode-v1"]:
+			formats[id] = target.simplify_path()
 		cb.set_meta("can_configure", available)
 		cb.tooltip_text = "Install or remove this client's Engine skill."
 		if not available:
@@ -279,8 +318,16 @@ func _refresh_agent_states() -> void:
 		cb.toggled.connect(_on_agent_toggled.bind(id))
 		_agent_checks[id] = cb
 		_agent_row.add_child(cb)
-	_ai_status.text = "Check a client to install the Engine skill. Uncheck to remove the skill. Editor MCP settings are applied separately."
-	_set_busy(false)
+	if formats.size() == 2 and formats["opencode"] == formats["opencode-v1"]:
+		_opencode_format.add_item("Choose OpenCode format…")
+		for id in formats:
+			var cb: CheckBox = _agent_checks[id]
+			_opencode_format.add_item(cb.text)
+			_opencode_format.set_item_metadata(_opencode_format.item_count - 1, id)
+		_opencode_format.add_item("Skip OpenCode")
+		_opencode_format.set_item_metadata(_opencode_format.item_count - 1, "")
+		_opencode_format.visible = true
+		_format_hint.visible = true
 
 
 func _on_agent_toggled(enabled: bool, id: String) -> void:
@@ -300,21 +347,28 @@ func _on_agent_toggled(enabled: bool, id: String) -> void:
 		cb.set_pressed_no_signal(not enabled)
 		_ai_status.text = "Could not %s the skill for %s. %s" % [action, cb.text, HubCli.get_last_error()]
 	else:
-		_ai_status.text = "%s the Engine skill for %s." % ["Installed" if enabled else "Removed", cb.text]
+		var message := "%s the Engine skill for %s." % ["Installed" if enabled else "Removed", cb.text]
 		if enabled and not cb.get_meta("can_configure", false):
-			_ai_status.text += " Select the other scope to configure editor MCP for this client."
+			message += " Select the other scope to configure editor MCP for this client."
+		# A single skill directory may be shared by several CLI profiles.
+		_set_busy(false)
+		await _refresh_agent_states()
+		if _agent_checks.has(id):
+			_ai_status.text = message
+			_agent_checks[id].grab_focus()
+		return
 	_set_busy(false)
 
 
 func _on_setup_mcp_all() -> void:
-	if _busy:
+	if _busy or _configure_button.disabled:
 		return
 	_set_busy(true)
 	var done := 0
 	var failures := PackedStringArray()
 	for id in _agent_checks:
 		var cb: CheckBox = _agent_checks[id]
-		if not cb.button_pressed:
+		if not cb.button_pressed or not _selected_for_setup(id):
 			continue
 		var args := agent_args("mcp-setup", _current_scope(), _project_dir(), str(id))
 		if args.is_empty():
