@@ -89,7 +89,7 @@ func _build_ui() -> void:
 	var games_link := LinkButton.new()
 	games_link.text = "Connect to Blazium Games"
 	games_link.tooltip_text = "Open separate sign-in instructions for the developer and player servers."
-	games_link.pressed.connect(func(): OS.shell_open(GAMES_DOCS_URL + "/docs/mcp"))
+	games_link.pressed.connect(func(): OS.shell_open(GAMES_DOCS_URL + "/docs/connectors"))
 	actions.add_child(games_link)
 	_body.add_child(actions)
 
