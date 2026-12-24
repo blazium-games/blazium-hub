@@ -6,8 +6,7 @@ DEB="${1:?usage: smoke_install_linux.sh <path-to.deb>}"
 test -f "$DEB"
 
 echo "=== Install $DEB ==="
-export BLAZIUM_NO_ANALYTICS=1
-sudo --preserve-env=BLAZIUM_NO_ANALYTICS dpkg -i "$DEB" || sudo --preserve-env=BLAZIUM_NO_ANALYTICS apt-get install -f -y
+sudo dpkg -i "$DEB" || sudo apt-get install -f -y
 
 echo "=== Assert install layout ==="
 test -x /opt/blazium/engine/blazium-hub
