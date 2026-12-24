@@ -11,10 +11,18 @@ on:
         required: true
       BLAZIUM_SECRET_KEY:
         required: true
+      # Supplied by the installers job's production environment. The parent
+      # workflow does not receive or pass this key.
+      SYMBOL_UNWRAP_KEY:
+        required: false
   workflow_dispatch:
     inputs:
       version:
         description: "Retry the latest signed release (version without v)"
+        type: string
+        required: true
+      symbol_run_id:
+        description: Original build run with the signed Hub images and encrypted symbols
         type: string
         required: true
       completed_builds:
@@ -25,6 +33,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: hub-store-${{ inputs.version }}
@@ -32,6 +41,7 @@ concurrency:
 
 jobs:
   installers:
+    environment: production
     env:
       VER: ${{ inputs.version }}
       COMPLETED: ${{ inputs.completed_builds || '{}' }}
@@ -42,6 +52,31 @@ jobs:
           set -euo pipefail
           npm install -g @blazium-games/cli
           chauffeur --version
+
+      - name: Fetch pinned release verifier
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: blazium-games/ci_cd
+          ref: 4e32dd6eb60b330951c3c36d0bdf5bd0a0bca174
+          path: .ci/symbol-tools
+          persist-credentials: false
+          sparse-checkout: .github/actions/official-symbols
+
+      - name: Download native-symbols-* for release validation
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: native-symbols-*
+          path: private-symbols
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.symbol_run_id || github.run_id }}
+
+      - name: Download hub-image-* for release validation
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: hub-image-*
+          path: images
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.symbol_run_id || github.run_id }}
 
       - name: Download all Hub installers
         if: inputs.completed_builds == ''
@@ -65,10 +100,24 @@ jobs:
             --pattern "BlaziumHub-Setup-$VER-x86_64.exe" --pattern "BlaziumHub-Setup-$VER-x86_32.exe" \
             --pattern "blazium-hub_${VER}_amd64.deb" --pattern "blazium-hub_${VER}_i386.deb"
 
+      - name: Match every Hub image to its symbols before the first upload
+        env:
+          SYMBOL_UNWRAP_KEY: ${{ secrets.SYMBOL_UNWRAP_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SYMBOL_UNWRAP_KEY" ]; then
+            echo "::error::SYMBOL_UNWRAP_KEY is missing from the production environment"
+            exit 1
+          fi
+          for image in windows-x86_64/BlaziumHub.exe windows-x86_32/BlaziumHub.exe linux-x86_64/blazium-hub.x86_64 linux-x86_32/blazium-hub.x86_32; do
+            python3 .ci/symbol-tools/.github/actions/official-symbols/official_symbols.py check --binary "images/hub-image-$image" --bundles private-symbols
+          done
+
       - name: Upload Windows and Linux builds to Blazium Games via chauffeur
         env:
           BLAZIUM_ACCESS_TOKEN: ${{ secrets.BLAZIUM_ACCESS_TOKEN }}
           BLAZIUM_SECRET_KEY: ${{ secrets.BLAZIUM_SECRET_KEY }}
+          SYMBOL_UNWRAP_KEY: ${{ secrets.SYMBOL_UNWRAP_KEY }}
         run: |
           set -euo pipefail
           [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
@@ -105,6 +154,11 @@ jobs:
             else
               echo "Rechecking already uploaded $os/$arch"
             fi
+            local cpu="$arch" image
+            if [[ "$cpu" == x86 ]]; then cpu=x86_32; fi
+            image="images/hub-image-$os-$cpu/blazium-hub.$cpu"
+            if [[ "$os" == windows ]]; then image="images/hub-image-$os-$cpu/BlaziumHub.exe"; fi
+            BLAZIUM_GAMES_BUILD_ID="$build_id" python3 .ci/symbol-tools/.github/actions/official-symbols/official_symbols.py publish --binary "$image" --bundles private-symbols
             # No events are written. A fallback match would hide a broken upload.
             local response status
             response=$(curl -fsS --max-time 30 -w '\n%{http_code}' \

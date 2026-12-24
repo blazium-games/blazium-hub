@@ -14,10 +14,11 @@ on:
 
 concurrency:
   group: hub-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: write
+  actions: read
 
 env:
   # Oldest still-supported GitHub-hosted images (not *-latest).
@@ -322,6 +323,8 @@ jobs:
           echo "Binary cache key: $KEY"
 
       - name: Restore binary cache
+        # The cache deliberately contains no private symbols.
+        if: matrix.target == 'editor'
         id: bin-cache
         uses: actions/cache@v5
         with:
@@ -461,7 +464,7 @@ jobs:
           echo "Encryption key materialized for template_release (file only; not GITHUB_ENV)"
 
       - name: ccache
-        if: steps.bin-cache.outputs.cache-hit != 'true'
+        if: matrix.target == 'editor' && steps.bin-cache.outputs.cache-hit != 'true'
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           key: ${{ steps.cachekey.outputs.key }}-ccache
@@ -522,6 +525,14 @@ jobs:
           fi
           ls -lh bin/ || true
 
+      - name: Verify and seal native runtime symbols before export
+        if: matrix.target == 'template_release'
+        uses: blazium-games/ci_cd/.github/actions/official-symbols@4e32dd6eb60b330951c3c36d0bdf5bd0a0bca174
+        with:
+          binary: .ci/engine/bin
+          name: native-symbols-${{ matrix.platform }}-${{ matrix.arch }}
+          recipient: ${{ vars.SYMBOL_RECIPIENT_CERT }}
+
       - name: Stage binary
         if: steps.bin-cache.outputs.cache-hit != 'true'
         run: |
@@ -577,6 +588,7 @@ jobs:
         run: rm -f production.env .ci/script_aes256.key
 
   export-linux:
+    environment: production
     if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') }}
     needs: [resolve-engine, build-engine]
     runs-on: ubuntu-22.04
@@ -704,6 +716,34 @@ jobs:
           echo "### Hub Linux ${ARCH}" >> "$GITHUB_STEP_SUMMARY"
           du -h "$OUT" >> "$GITHUB_STEP_SUMMARY"
           "$OUT" --headless --self-test --quit
+
+      - name: Fetch pinned release verifier
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: blazium-games/ci_cd
+          ref: 4e32dd6eb60b330951c3c36d0bdf5bd0a0bca174
+          path: .ci/symbol-tools
+          persist-credentials: false
+          sparse-checkout: .github/actions/official-symbols
+
+      - name: Download native-symbols-linuxbsd-${{ matrix.arch }} for release validation
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: native-symbols-linuxbsd-${{ matrix.arch }}
+          path: private-symbols
+
+      - name: Verify the final Hub image before packaging
+        env:
+          SYMBOL_UNWRAP_KEY: ${{ secrets.SYMBOL_UNWRAP_KEY }}
+        run: python3 .ci/symbol-tools/.github/actions/official-symbols/official_symbols.py check --binary "build/linux/blazium-hub.${{ matrix.arch }}" --bundles private-symbols
+
+      - name: Retain the shipped executable for store verification
+        uses: actions/upload-artifact@v7
+        with:
+          name: hub-image-linux-${{ matrix.arch }}
+          path: build/linux/blazium-hub.${{ matrix.arch }}
+          retention-days: 14
+          if-no-files-found: error
 
       - name: Fetch matching-arch blazium-cli + crash_reporter + stage package tree
         run: |
@@ -1023,6 +1063,7 @@ jobs:
         run: rm -f production.env .ci/export_encryption.key
 
   sign-windows-binaries:
+    environment: production
     if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') }}
     needs: [resolve-engine, validate]
     runs-on: ubuntu-22.04
@@ -1052,7 +1093,6 @@ jobs:
 
       - uses: bioblaze/sslcom-code-signer@v6
         name: Sign BlaziumHub.exe
-        continue-on-error: true
         with:
           command: sign
           username: ${{ secrets.ES_USERNAME }}
@@ -1066,16 +1106,40 @@ jobs:
       - name: Replace Hub exe with signed binary
         run: |
           set -euo pipefail
-          if [ -f signed/Hub/BlaziumHub.exe ]; then
-            cp -f signed/Hub/BlaziumHub.exe build/package/windows/Hub/BlaziumHub.exe
-          else
-            echo "signing missing for BlaziumHub.exe; keeping unsigned binary" >&2
-            test -f build/package/windows/Hub/BlaziumHub.exe
-          fi
+          test -s signed/Hub/BlaziumHub.exe
+          cp -f signed/Hub/BlaziumHub.exe build/package/windows/Hub/BlaziumHub.exe
           test "$(stat -c%s build/package/windows/Hub/BlaziumHub.exe)" -ge 1048576
           test "$(stat -c%s build/package/windows/blazium-cli.exe)" -ge 1048576
           test "$(stat -c%s build/package/windows/Hub/crash_reporter.exe)" -ge 1048576
           ls -lh build/package/windows/ build/package/windows/Hub/
+
+      - name: Fetch pinned release verifier
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: blazium-games/ci_cd
+          ref: 4e32dd6eb60b330951c3c36d0bdf5bd0a0bca174
+          path: .ci/symbol-tools
+          persist-credentials: false
+          sparse-checkout: .github/actions/official-symbols
+
+      - name: Download native-symbols-windows-${{ matrix.arch }} for release validation
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: native-symbols-windows-${{ matrix.arch }}
+          path: private-symbols
+
+      - name: Verify the final Hub image before packaging
+        env:
+          SYMBOL_UNWRAP_KEY: ${{ secrets.SYMBOL_UNWRAP_KEY }}
+        run: python3 .ci/symbol-tools/.github/actions/official-symbols/official_symbols.py check --binary "build/package/windows/Hub/BlaziumHub.exe" --bundles private-symbols
+
+      - name: Retain the shipped executable for store verification
+        uses: actions/upload-artifact@v7
+        with:
+          name: hub-image-windows-${{ matrix.arch }}
+          path: build/package/windows/Hub/BlaziumHub.exe
+          retention-days: 14
+          if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
         with:
@@ -1098,6 +1162,12 @@ jobs:
         with:
           name: windows-package-signed-bins-${{ matrix.arch }}
           path: build/package/windows
+
+      - name: Verify the signed Hub executable before packaging
+        shell: pwsh
+        run: |
+          $signature = Get-AuthenticodeSignature -LiteralPath "build/package/windows/Hub/BlaziumHub.exe"
+          if ($signature.Status -ne 'Valid') { throw "Hub signature verification failed" }
 
       - name: Install Inno Setup + ImageMagick
         shell: powershell
@@ -1195,7 +1265,6 @@ jobs:
 
       - uses: bioblaze/sslcom-code-signer@v6
         name: Sign installer
-        continue-on-error: true
         with:
           command: sign
           username: ${{ secrets.ES_USERNAME }}
@@ -1212,11 +1281,7 @@ jobs:
           VER="${{ needs.resolve-engine.outputs.version }}"
           NAME="${{ steps.setup.outputs.name }}"
           SIGNED="signed/setup/${NAME}"
-          if [ ! -f "$SIGNED" ]; then
-            echo "installer signing failed; keeping unsigned setup" >&2
-            cp "$SETUP" "$SIGNED"
-          fi
-          test -f "$SIGNED"
+          test -s "$SIGNED"
           test "$(stat -c%s "$SIGNED")" -ge 1048576
           mkdir -p "upload/windows/${VER}"
           cp "$SIGNED" "upload/windows/${VER}/"
@@ -1258,6 +1323,12 @@ jobs:
           echo "path=$SETUP" >> "$GITHUB_OUTPUT"
           ls -lh "upload/windows/${VER}/"
 
+      - name: Verify the final installer signature before publishing
+        shell: pwsh
+        run: |
+          $signature = Get-AuthenticodeSignature -LiteralPath $env:SETUP_PATH
+          if ($signature.Status -ne 'Valid') { throw "Installer signature verification failed" }
+
       - name: Install/uninstall smoke (custom DIR)
         shell: powershell
         run: |
@@ -1265,7 +1336,7 @@ jobs:
 
   publish:
     if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') }}
-    needs: [resolve-engine, publish-windows, sign-linux]
+    needs: [resolve-engine, publish-windows, sign-linux, publish-blazium-games]
     runs-on: ubuntu-22.04
     outputs:
       version: ${{ needs.resolve-engine.outputs.version }}
@@ -1491,10 +1562,12 @@ jobs:
 
   publish-blazium-games:
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-    needs: [publish, github-release]
+    needs: [resolve-engine, sign-linux, publish-windows]
+    permissions:
+      actions: read
+      contents: read
     uses: ./.github/workflows/publish-store.yml
     with:
-      version: ${{ needs.publish.outputs.version }}
-    secrets:
-      BLAZIUM_ACCESS_TOKEN: ${{ secrets.BLAZIUM_ACCESS_TOKEN }}
-      BLAZIUM_SECRET_KEY: ${{ secrets.BLAZIUM_SECRET_KEY }}
+      version: ${{ needs.resolve-engine.outputs.version }}
+    # Lets the called job read SYMBOL_UNWRAP_KEY from its own production environment.
+    secrets: inherit
