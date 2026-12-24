@@ -1,13 +1,16 @@
 extends ConfirmationDialog
 ## Wizard to connect a local Blazium project to Blazium Games:
 ## picks/creates a game, installs games_plugin into addons/blazium_games/,
-## enables the plugin, writes blazium/game/game_uid, and optionally configures telemetry.
+## enables the plugin, writes blazium/game/game_uid, and optionally configures reporting.
 
 signal connected_game(project_path: String, game_uid: String)
 
 const PLUGIN_RELEASE_API := "https://api.github.com/repos/blazium-games/games_plugin/releases/latest"
-const SETUP_GUIDE_URL := "https://docs.blazium.games/docs/getting-started"
+const SETUP_GUIDE_URL := "https://docs.blazium.games/docs/crash-reporting#connect-a-game-in-the-hub"
 const CREATE_GAME_URL := "https://blazium.games/dashboard"
+const MIN_CRASH_REPORTER_VERSION := "0.1.13"
+const MIN_TEMPLATE_VERSION_48 := "0.9.99"
+const MIN_TEMPLATE_VERSION_43 := "0.6.1012"
 
 var _project_path: String = ""
 var _games: Array = []
@@ -19,18 +22,38 @@ var _create_btn: Button
 var _install_plugin_check: CheckBox
 var _config_telemetry_check: CheckBox
 var _status_label: Label
+var _reporting: VBoxContainer
+var _crash_check: CheckBox
+var _crash_options: VBoxContainer
+var _context_check: CheckBox
+var _context_note: Label
+var _log_check: CheckBox
+var _log_note: Label
+var _analytics_check: CheckBox
+var _privacy_label: Label
+var _privacy: LineEdit
+var _summary: Label
+var _build: String
+var _new_version: bool
+var _saving := false
 
 
 func _init() -> void:
 	title = "Connect Project to Blazium Games"
 	ok_button_text = "Connect Project"
-	min_size = Vector2i(520, 340)
+	min_size = Vector2i(500, 380)
+	dialog_hide_on_ok = false
 
 
 func _ready() -> void:
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	add_child(scroll)
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
-	add_child(vb)
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", 8)
+	scroll.add_child(vb)
 
 	_project_label = Label.new()
 	_project_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -40,6 +63,8 @@ func _ready() -> void:
 	game_row.add_theme_constant_override("separation", 8)
 	_game_option = OptionButton.new()
 	_game_option.fit_to_longest_item = false
+	_game_option.clip_text = true
+	_game_option.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_game_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	game_row.add_child(_game_option)
 	_refresh_btn = Button.new()
@@ -55,14 +80,71 @@ func _ready() -> void:
 	vb.add_child(game_row)
 
 	_install_plugin_check = CheckBox.new()
-	_install_plugin_check.text = "Download & enable Blazium Games plugin (addons/blazium_games)"
+	_install_plugin_check.text = "Download and enable the Blazium Games plugin"
 	_install_plugin_check.button_pressed = true
 	vb.add_child(_install_plugin_check)
 
 	_config_telemetry_check = CheckBox.new()
-	_config_telemetry_check.text = "Configure crash reporter & analytics endpoints for api.blazium.online"
-	_config_telemetry_check.button_pressed = true
+	_config_telemetry_check.text = "Set up reporting for this project"
+	_config_telemetry_check.toggled.connect(_update_preview)
 	vb.add_child(_config_telemetry_check)
+
+	_reporting = VBoxContainer.new()
+	_reporting.add_theme_constant_override("separation", 6)
+	vb.add_child(_reporting)
+
+	_crash_check = CheckBox.new()
+	_crash_check.text = "Offer crash reports on desktop"
+	_crash_check.toggled.connect(_update_preview)
+	_reporting.add_child(_crash_check)
+
+	var indent := MarginContainer.new()
+	indent.add_theme_constant_override("margin_left", 24)
+	_reporting.add_child(indent)
+	_crash_options = VBoxContainer.new()
+	_crash_options.add_theme_constant_override("separation", 4)
+	indent.add_child(_crash_options)
+
+	_context_check = CheckBox.new()
+	_context_check.text = "Include scene and recent actions"
+	_context_check.toggled.connect(_update_preview)
+	_crash_options.add_child(_context_check)
+
+	_context_note = Label.new()
+	_context_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_context_note.text = "Adds the active scene path, scene tree outline, and recent breadcrumbs/actions before the crash (no screenshots)."
+	_context_note.modulate = Color(0.78, 0.82, 0.88, 1.0)
+	_crash_options.add_child(_context_note)
+
+	_log_check = CheckBox.new()
+	_log_check.text = "Include the log"
+	_log_check.toggled.connect(_update_preview)
+	_crash_options.add_child(_log_check)
+
+	_log_note = Label.new()
+	_log_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_log_note.text = "Adds the last 64 KB of the game log (redacted for tokens, emails, and secrets) so errors before the crash are visible."
+	_log_note.modulate = Color(0.78, 0.82, 0.88, 1.0)
+	_crash_options.add_child(_log_note)
+
+	_analytics_check = CheckBox.new()
+	_analytics_check.text = "Allow anonymous analytics after player consent"
+	_analytics_check.toggled.connect(_update_preview)
+	_reporting.add_child(_analytics_check)
+
+	_privacy_label = Label.new()
+	_privacy_label.text = "Privacy policy for this game"
+	_reporting.add_child(_privacy_label)
+
+	_privacy = LineEdit.new()
+	_privacy.placeholder_text = "https://example.org/privacy"
+	_privacy.accessibility_name = "Privacy policy URL"
+	_reporting.add_child(_privacy)
+
+	_summary = Label.new()
+	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_reporting.add_child(_summary)
+	_reporting.hide()
 
 	var guide_btn := LinkButton.new()
 	guide_btn.text = "Open Blazium Games setup guide"
@@ -82,7 +164,20 @@ func open_for_project(project_path: String) -> void:
 	_project_path = project_path
 	_project_label.text = "Project: %s" % project_path
 	_status_label.text = ""
-	popup_centered()
+	var cfg := ConfigFile.new()
+	cfg.load(_project_settings_file())
+	_build = _project_version(cfg)
+	_new_version = str(cfg.get_value("application", "config/version", "")).strip_edges().is_empty()
+	_config_telemetry_check.set_pressed_no_signal(false)
+	var crash_on := bool(cfg.get_value("application", "crash_reporter/enabled", false))
+	_crash_check.set_pressed_no_signal(crash_on)
+	var has_context := bool(cfg.get_value("application", "crash_reporter/capture_context", false)) or bool(cfg.get_value("application", "crash_reporter/include_scene_tree", false))
+	_context_check.set_pressed_no_signal(crash_on and has_context)
+	_log_check.set_pressed_no_signal(crash_on and bool(cfg.get_value("application", "crash_reporter/include_logs", false)))
+	_analytics_check.set_pressed_no_signal(bool(cfg.get_value("application", "analytics/enabled", false)))
+	_privacy.text = str(cfg.get_value("application", "crash_reporter/privacy_policy_url", ""))
+	_update_preview()
+	popup_centered_clamped(Vector2i(600, 380), 0.91)
 	_load_games()
 
 
@@ -111,7 +206,8 @@ func _load_games() -> void:
 		if uid.is_empty():
 			continue
 		_games.append({"uid": uid, "name": nm})
-		_game_option.add_item("%s (%s)" % [nm, uid])
+		_game_option.add_item("%s · %s" % [nm, uid.left(8)])
+		_game_option.set_item_tooltip(_games.size() - 1, "%s (%s)" % [nm, uid])
 		if uid == existing_uid:
 			select_idx = _games.size() - 1
 	if _games.is_empty():
@@ -132,7 +228,7 @@ func _project_settings_file() -> String:
 
 func _on_confirmed() -> void:
 	var idx := _game_option.selected
-	if idx < 0 or idx >= _games.size():
+	if _saving or idx < 0 or idx >= _games.size():
 		return
 	var game_uid := str(_games[idx]["uid"])
 	var proj_file := _project_settings_file()
@@ -140,29 +236,165 @@ func _on_confirmed() -> void:
 		_status_label.text = "Could not find project.blazium or project.godot."
 		return
 
-	var err := HubSession.link_project_game_uid(proj_file, game_uid)
-	if err != OK:
-		_status_label.text = "Failed to write blazium/game/game_uid (%d)." % err
+	var problem := _configure_project(
+		proj_file,
+		game_uid,
+		_config_telemetry_check.button_pressed,
+		_crash_check.button_pressed,
+		_analytics_check.button_pressed,
+		_privacy.text.strip_edges(),
+		_context_check.button_pressed,
+		_log_check.button_pressed
+	)
+	if not problem.is_empty():
+		_status_label.text = problem
+		if problem.contains("HTTPS"):
+			_privacy.grab_focus()
+		var scroll := _status_label.get_parent().get_parent() as ScrollContainer
+		if scroll:
+			scroll.ensure_control_visible.call_deferred(_status_label)
 		return
-
-	if _config_telemetry_check.button_pressed:
-		_configure_telemetry(proj_file, game_uid)
-
+	_saving = true
+	get_ok_button().disabled = true
 	if _install_plugin_check.button_pressed:
+		_status_label.text = "Installing the Blazium Games plugin…"
 		await _install_games_plugin(proj_file)
-
+	_saving = false
+	hide()
 	connected_game.emit(_project_path, game_uid)
 
 
-static func _configure_telemetry(proj_file: String, game_uid: String) -> void:
+func _update_preview(_toggle := false) -> void:
+	_reporting.visible = _config_telemetry_check.button_pressed
+	var crash := _crash_check.button_pressed
+	var analytics := _analytics_check.button_pressed
+	_crash_options.get_parent().visible = crash
+	_privacy.visible = crash or analytics
+	_privacy_label.visible = _privacy.visible
+	_summary.text = _build_preview_text(
+		_build,
+		_new_version,
+		crash,
+		_context_check.button_pressed,
+		_log_check.button_pressed,
+		analytics
+	)
+	if visible and get_parent() != null and get_parent().get_viewport() != null:
+		var available := get_parent().get_viewport().get_visible_rect().size
+		var height := 760 if (_reporting.visible and crash) else (640 if _reporting.visible else 380)
+		size.y = mini(height, int(available.y * 0.90))
+		position = Vector2i((available - Vector2(size)) * 0.5)
+
+
+static func _build_preview_text(
+	build_version: String,
+	is_new_version: bool,
+	crash: bool,
+	include_context: bool,
+	include_logs: bool,
+	analytics: bool
+) -> String:
+	var lines := PackedStringArray()
+	if crash or analytics:
+		if is_new_version:
+			lines.append("This sets your first project version to 0.1.0.")
+		lines.append(
+			"Reopen the project and export version %s with official templates %s+ (4.8 line) or %s+ (4.3 line). Register the generated .blazium-build.yml with chauffeur build." % [
+				build_version,
+				MIN_TEMPLATE_VERSION_48,
+				MIN_TEMPLATE_VERSION_43,
+			]
+		)
+	if crash:
+		var extras := PackedStringArray()
+		if include_context:
+			extras.append("scene path, scene outline, and recent actions")
+		if include_logs:
+			extras.append("the redacted game log tail")
+		var detail := "Players review system and crash details before sending."
+		if extras.is_empty():
+			detail += " Scene context, logs, and screenshots stay off."
+		else:
+			detail += " Also includes %s (screenshots stay off)." % " plus ".join(extras)
+		lines.append(
+			"Export bundles verified crash reporter %s+ beside the game. %s" % [
+				MIN_CRASH_REPORTER_VERSION,
+				detail,
+			]
+		)
+	if analytics:
+		lines.append("Ask in game before calling Analytics.set_consent(true). Shares launch times, first input timing, play time, and a random session ID. Install tracking stays off.")
+	if lines.is_empty():
+		lines.append("Both reporting features will be turned off. Your exported game will write and send nothing.")
+	return "\n".join(lines)
+
+
+static func _project_version(cfg: ConfigFile) -> String:
+	var version := str(cfg.get_value("application", "config/version", "")).strip_edges()
+	return "0.1.0" if version.is_empty() else version
+
+
+static func _configure_project(
+	proj_file: String,
+	game_uid: String,
+	configure: bool,
+	crash: bool,
+	analytics: bool,
+	policy: String,
+	include_context: bool = false,
+	include_logs: bool = false
+) -> String:
 	var cfg := ConfigFile.new()
 	if cfg.load(proj_file) != OK:
-		return
-	cfg.set_value("application", "crash_reporter/enabled", true)
-	cfg.set_value("application", "crash_reporter/app_id", game_uid)
-	cfg.set_value("application", "crash_reporter/endpoint", "https://api.blazium.online/api/v1/public/crashes")
-	cfg.set_value("application", "analytics/endpoint", "https://api.blazium.online/api/v1/public/events")
-	cfg.save(proj_file)
+		return "Could not open the project settings. Check the file and try again."
+	if game_uid.is_empty():
+		return "Choose a game before connecting."
+	if configure:
+		var version := _project_version(cfg)
+		if crash or analytics:
+			var web := RegEx.create_from_string("^https://([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\\.)+[A-Za-z]{2,63}(/[A-Za-z0-9._~/%+-]*)?$")
+			if policy.length() > 512 or not web.search(policy):
+				return "Use an HTTPS privacy link without credentials, a query or a fragment."
+			if not RegEx.create_from_string("^[A-Za-z0-9][A-Za-z0-9._+-]{0,31}$").search(version):
+				return "Use up to 32 characters for the version, such as 1.0.0, in Project Settings, then reopen Connect Project."
+			cfg.set_value("application", "config/version", version)
+			for feature in ["crash_reporter", "analytics"]:
+				cfg.set_value("application", feature + "/app_id", game_uid)
+				# Export resolves the current version, even after the project is updated.
+				cfg.set_value("application", feature + "/build_id", "")
+				cfg.set_value("application", feature + "/app_version", "")
+				cfg.set_value("application", feature + "/require_user_consent", true)
+				cfg.set_value("application", feature + "/verify_tls", true)
+				cfg.set_value("application", feature + "/build_channel", "stable")
+			cfg.set_value("application", "crash_reporter/privacy_policy_url", policy)
+			cfg.set_value("application", "crash_reporter/endpoint", "https://api.blazium.online/api/v1/public/crashes")
+			cfg.set_value("application", "analytics/endpoint", "https://api.blazium.online/api/v1/public/events")
+		cfg.set_value("blazium", "game/export_build_manifest", crash or analytics)
+		cfg.set_value("application", "crash_reporter/enabled", crash)
+		cfg.set_value("application", "crash_reporter/upload_mode", 2 if crash else 0)
+		if crash:
+			cfg.set_value("application", "crash_reporter/capture_context", include_context)
+			cfg.set_value("application", "crash_reporter/include_scene_tree", include_context)
+			cfg.set_value("application", "crash_reporter/include_logs", include_logs)
+			cfg.set_value("application", "crash_reporter/include_screenshot", false)
+		cfg.set_value("application", "analytics/enabled", analytics)
+		if analytics:
+			cfg.set_value("application", "analytics/anonymous", true)
+			cfg.set_value("application", "analytics/install_health", false)
+			cfg.set_value("application", "analytics/record_crash_events", false)
+	else:
+		for feature in ["analytics", "crash_reporter"]:
+			var app := str(cfg.get_value("application", feature + "/app_id", ""))
+			if not cfg.get_value("application", feature + "/enabled", false):
+				continue
+			if not app.is_empty() and app != game_uid:
+				return "Reporting still points to another game. Choose Set up reporting to update or disable it."
+			if not cfg.get_value("application", feature + "/require_user_consent", feature == "crash_reporter"):
+				return "This project does not require player consent. Choose Set up reporting to update or disable it."
+	cfg.set_value("blazium", "game/game_uid", game_uid)
+	if cfg.save(proj_file) != OK:
+		return "Could not save the project settings. Check that the file is writable."
+	return ""
 
 
 static func enable_plugin_in_project(proj_file: String, plugin_cfg: String) -> Error:
