@@ -33,37 +33,20 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Test nightly resolver
+      - name: Test CI helpers
         working-directory: ci
         run: python3 -m unittest discover -v
 
-      - name: Download Blazium editor (nightly on blazium_4.8, with Autowork + Luau)
+      - name: Download the published Blazium editor (blazium_4.8, with Autowork + Luau)
         id: editor
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          ENGINE_OUT="$(python3 ci/resolve_nightly_engine.py --fallback ci/BLAZIUM_REF)"
-          echo "$ENGINE_OUT"
-          SHA="$(printf '%s\n' "$ENGINE_OUT" | sed -n 's/^ref=//p')"
-          test -n "$SHA"
-          STATUS="$(curl -fsSL \
-            -H "Authorization: Bearer ${GH_TOKEN}" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/blazium-games/blazium/compare/${SHA}...blazium_4.8" \
-            | jq -r '.status // empty')"
-          case "$STATUS" in
-            ahead|identical)
-              echo "nightly engine ${SHA} is contained in blazium_4.8"
-              ;;
-            *)
-              echo "nightly engine ${SHA} is not an ancestor of blazium_4.8 (status=${STATUS:-missing}); using the published nightly editor for Autowork only. Engine builds stay on blazium_4.8."
-              ;;
-          esac
-          RESOLVED="$(python3 ci/resolve_nightly_editor.py --github-output "$GITHUB_OUTPUT")"
+          RESOLVED="$(GITHUB_OUTPUT="" python3 ci/resolve_engine_build.py)"
           echo "$RESOLVED"
           VER="$(printf '%s\n' "$RESOLVED" | sed -n 's/^version=//p')"
-          ZIP_URL="$(printf '%s\n' "$RESOLVED" | sed -n 's/^zip_url=//p')"
+          ZIP_URL="$(printf '%s\n' "$RESOLVED" | sed -n 's/^linux_url=//p')"
           test -n "$VER"
           test -n "$ZIP_URL"
           mkdir -p .ci/editor
@@ -111,9 +94,10 @@ jobs:
     runs-on: ubuntu-22.04
     outputs:
       version: ${{ steps.hubver.outputs.version }}
-      blazium_ref: ${{ steps.ref.outputs.ref }}
       blazium_sha: ${{ steps.ref.outputs.sha }}
-      nightly_version: ${{ steps.ref.outputs.nightly_version }}
+      editor_version: ${{ steps.ref.outputs.version }}
+      editor_linux_url: ${{ steps.ref.outputs.linux_url }}
+      editor_windows_url: ${{ steps.ref.outputs.windows_url }}
       enc_key_hash: ${{ steps.enc.outputs.hash }}
     steps:
       - uses: actions/checkout@v5
@@ -196,39 +180,12 @@ jobs:
           # Workspace only; local-dev VERSION in git stays as a default.
           printf '%s\n' "$V" > VERSION
 
-      - name: Resolve blazium_4.8
+      - name: Pick the newest published blazium_4.8 engine
         id: ref
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          # Build from the newest published nightly, not the raw branch tip: nightlies
-          # have passed the engine's own CI, and the tip can be broken between them.
-          TIP="$(git ls-remote https://github.com/blazium-games/blazium.git refs/heads/blazium_4.8 | awk '{print $1}')"
-          test -n "$TIP"
-          NIGHTLY_OUT="$(python3 ci/resolve_nightly_engine.py --fallback ci/BLAZIUM_REF)"
-          NIGHTLY="$(printf '%s\n' "$NIGHTLY_OUT" | sed -n 's/^ref=//p')"
-          NIGHTLY_VER="$(printf '%s\n' "$NIGHTLY_OUT" | sed -n 's/^nightly_version=//p')"
-          SHA="$TIP"
-          USED_VER=""
-          if [ -n "$NIGHTLY" ]; then
-            STATUS="$(curl -fsSL \
-              -H "Authorization: Bearer ${GH_TOKEN}" \
-              -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/blazium-games/blazium/compare/${NIGHTLY}...blazium_4.8" \
-              | jq -r '.status // empty')" || STATUS=""
-            case "$STATUS" in
-              ahead|identical)
-                SHA="$NIGHTLY"
-                if [ "$NIGHTLY_VER" != "unknown" ]; then USED_VER="$NIGHTLY_VER"; fi
-                ;;
-              *) echo "nightly ${NIGHTLY} is not on blazium_4.8 (status=${STATUS:-missing}); building the branch tip" ;;
-            esac
-          fi
-          echo "ref=blazium_4.8" >> "$GITHUB_OUTPUT"
-          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
-          echo "nightly_version=$USED_VER" >> "$GITHUB_OUTPUT"
-          echo "blazium_4.8 ${SHA} (nightly ${USED_VER:-none})"
+        # Not the raw branch tip: published builds have passed the engine's own CI.
+        run: python3 ci/resolve_engine_build.py
 
       - name: Encryption key fingerprint
         id: enc
@@ -616,21 +573,18 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p .ci/out/linux
-          # Export with the published nightly editor of the same engine commit when there
-          # is one: Hub-flag editor builds crash on --import (message queue flood), while
-          # the nightly editor imports and packs the Hub cleanly for the Hub templates.
-          NV="${{ needs.resolve-engine.outputs.nightly_version }}"
-          if [ -n "$NV" ]; then
-            curl -fsSL "https://cdn.blazium.app/nightly/${NV}/BlaziumEditor_v${NV}_linux.x86_64.zip" -o .ci/out/nightly-editor.zip
-            mkdir -p .ci/out/nightly-editor
-            python3 -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" .ci/out/nightly-editor.zip .ci/out/nightly-editor
-            BIN="$(find .ci/out/nightly-editor -type f -name '*linux.x86_64' ! -name '*.console*' | head -n1)"
-            test -n "$BIN"
-            cp "$BIN" .ci/out/linux/editor
-            echo "Exporting with nightly ${NV} editor"
-          else
-            cp .ci/out/linux-editor/editor .ci/out/linux/editor
-          fi
+          # Export with the published editor of the same engine commit: Hub-flag editor
+          # builds crash on --import (message queue flood), while the published editor
+          # imports and packs the Hub cleanly for the Hub templates.
+          EDITOR_URL="${{ needs.resolve-engine.outputs.editor_linux_url }}"
+          test -n "$EDITOR_URL"
+          curl -fsSL "$EDITOR_URL" -o .ci/out/published-editor.zip
+          mkdir -p .ci/out/published-editor
+          python3 -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" .ci/out/published-editor.zip .ci/out/published-editor
+          BIN="$(find .ci/out/published-editor -type f -name '*linux.x86_64' ! -name '*.console*' | head -n1)"
+          test -n "$BIN"
+          cp "$BIN" .ci/out/linux/editor
+          echo "Exporting with the published ${{ needs.resolve-engine.outputs.editor_version }} editor"
           cp .ci/out/linux-template/template_release .ci/out/linux/template_release
           chmod +x .ci/out/linux/editor .ci/out/linux/template_release
           ls -lh .ci/out/linux/
@@ -900,20 +854,17 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p .ci/out/windows
-          # Same as Linux: prefer the published nightly editor of the pinned engine commit.
-          NV="${{ needs.resolve-engine.outputs.nightly_version }}"
-          if [ -n "$NV" ]; then
-            curl -fsSL "https://cdn.blazium.app/nightly/${NV}/BlaziumEditor_v${NV}_windows.64bit.zip" -o .ci/out/nightly-editor.zip
-            mkdir -p .ci/out/nightly-editor
-            python -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" .ci/out/nightly-editor.zip .ci/out/nightly-editor
-            # The .console.exe is only a small launcher; use the real editor binary.
-            BIN="$(find .ci/out/nightly-editor -type f -name '*windows.64bit.exe' ! -name '*.console.exe' | head -n1)"
-            test -n "$BIN"
-            cp "$BIN" .ci/out/windows/editor.exe
-            echo "Exporting with nightly ${NV} editor"
-          else
-            cp .ci/out/windows-editor/editor.exe .ci/out/windows/editor.exe
-          fi
+          # Same as Linux: use the published editor of the same engine commit.
+          EDITOR_URL="${{ needs.resolve-engine.outputs.editor_windows_url }}"
+          test -n "$EDITOR_URL"
+          curl -fsSL "$EDITOR_URL" -o .ci/out/published-editor.zip
+          mkdir -p .ci/out/published-editor
+          python -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" .ci/out/published-editor.zip .ci/out/published-editor
+          # The .console.exe is only a small launcher; use the real editor binary.
+          BIN="$(find .ci/out/published-editor -type f -name '*windows.64bit.exe' ! -name '*.console.exe' | head -n1)"
+          test -n "$BIN"
+          cp "$BIN" .ci/out/windows/editor.exe
+          echo "Exporting with the published ${{ needs.resolve-engine.outputs.editor_version }} editor"
           cp .ci/out/windows-template/template_release.exe .ci/out/windows/template_release.exe
           ls -lh .ci/out/windows/
           test "$(stat -c%s .ci/out/windows/editor.exe)" -ge 10485760

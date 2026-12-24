@@ -195,7 +195,7 @@ Headless Autowork suites cover Hub GDScript behavior and companion Luau scripts:
 # or: blazium --headless --path . -s run_tests.gd
 ```
 
-CI in [`.github/workflows/cicd.yml`](.github/workflows/cicd.yml) downloads the published nightly Linux editor (Autowork + Luau) and runs the same entrypoint. Engine compiles stay on `blazium_4.8`.
+CI in [`.github/workflows/cicd.yml`](.github/workflows/cicd.yml) downloads the newest published `blazium_4.8` Linux editor (Autowork + Luau) and runs the same entrypoint. The Hub is compiled from the commit of that same build.
 
 <details>
 <summary><b>Feature reference</b> (how each page works under the hood)</summary>
@@ -258,7 +258,7 @@ Hub is a **2D UI app**. Runtime settings use `gl_compatibility`, low processor m
 
 When editing Hub in a full Blazium editor, import [`config/hub_low_end.profile`](config/hub_low_end.profile) via **Editor → Manage Feature Profiles…** to hide 3D/asset-lib clutter.
 
-**CI builds a custom Blazium editor + `template_release`** from `blazium-games/blazium` branch `blazium_4.8` (branch tip), for Linux and Windows, x86_64 and x86_32, using the allowlist in [`ci/hub_scons.env`](ci/hub_scons.env). [`ci/BLAZIUM_REF`](ci/BLAZIUM_REF) is only the fallback when resolving the nightly editor used by Autowork:
+**CI builds a custom Blazium editor + `template_release`** from the newest published `blazium_4.8` build of `blazium-games/blazium`, release or nightly, for Linux and Windows, x86_64 and x86_32, using the allowlist in [`ci/hub_scons.env`](ci/hub_scons.env). [`ci/resolve_engine_build.py`](ci/resolve_engine_build.py) picks that build and stops when it cannot tell:
 
 - `modules_enabled_by_default=no` + GDScript, freetype, text_server_fb, svg, mbedtls, regex, **httpserver**, **remote_control**, **crash_reporter**, **analytics**
 - Export-tool editor: baked `editor_app_id=blazium-hub` (do not pass `--app-id` / `--build-id` to the engine)
