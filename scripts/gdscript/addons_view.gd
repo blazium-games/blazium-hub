@@ -126,15 +126,6 @@ func _seed_first_party_catalog() -> void:
 			"download_url": "https://github.com/blazium-games/blazium_crash_reporter",
 			"description": "In-game crash dialog and two-step upload integration helpers.",
 		},
-		{
-			"id": "blazium_analytics_helpers",
-			"title": "Blazium Analytics Helpers (First-Party)",
-			"version": "1.0.0",
-			"compat": "4.3,4.8",
-			"author": "Blazium",
-			"download_url": "https://docs.blazium.games/docs/analytics",
-			"description": "Typed funnel and gameplay analytics event wrappers for api.blazium.online.",
-		},
 	]
 	_render_list()
 

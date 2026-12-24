@@ -20,7 +20,8 @@
 ;   ... /DIR="D:\Tools\Blazium" /LAUNCH
 ; Silent install and download the GPLv3 toolchain manager via bundled CLI:
 ;   ... /INSTALLTOOLCHAIN
-; Silent install without anonymous install analytics (CI smokes must pass this):
+; A silent install asks nobody, so it sends an event only when the Hub has a saved yes.
+; Never send one (CI smokes must pass this):
 ;   ... /NOANALYTICS
 
 #define MyAppName "BlaziumHub"
@@ -79,7 +80,9 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 Name: "installgames"; Description: "Download and install BlaziumLauncher into {autopf}\Blazium\Games"; GroupDescription: "Optional tools:"; Flags: unchecked
-Name: "analytics"; Description: "Help improve BlaziumHub with anonymous analytics"; GroupDescription: "Privacy:"
+; Shown only while the Hub has no saved answer. Left unticked, the Hub asks at first start.
+; Not named "analytics": Setup would restore the old box, which was ticked for everybody.
+Name: "shareusage"; Description: "Send anonymous crash reports and usage statistics to help improve Blazium"; GroupDescription: "Privacy:"; Flags: unchecked; Check: not HubAnalyticsDecided
 
 [Dirs]
 ; Inheritable modify so a normal-user Hub can install editors and apply updates.
@@ -175,19 +178,52 @@ begin
     Result := string(Data);
 end;
 
-function WantAnalytics: Boolean;
+{ Runtime user:// (config/name=BlaziumHub). }
+function HubSettingsPath: string;
 begin
-  if CmdLineParamExists('/NOANALYTICS') then
-  begin
-    Result := False;
-    Exit;
+  Result := ExpandConstant('{userappdata}\Blazium\app_userdata\BlaziumHub\hub_settings.cfg');
+end;
+
+function HubPrivacyValue(const Key: string): string;
+begin
+  Result := GetIniString('privacy', Key, '', HubSettingsPath);
+end;
+
+{ Earlier installers saved a yes without asking, and no data_collection_answer.
+  The Hub asks those people again. A saved no always counts. }
+function HubAnalyticsDecided: Boolean;
+begin
+  Result := (CompareText(HubPrivacyValue('data_collection_decided'), 'true') = 0) and
+    ((CompareText(HubPrivacyValue('data_collection_enabled'), 'true') <> 0) or
+     (StrToIntDef(HubPrivacyValue('data_collection_answer'), 0) >= 2));
+end;
+
+function HubAnalyticsAgreed: Boolean;
+begin
+  Result := HubAnalyticsDecided and
+    (CompareText(HubPrivacyValue('data_collection_enabled'), 'true') = 0);
+end;
+
+{ Send one event. Callers check that the person agreed. Never fails setup. }
+procedure PostHubEvent(const EventName, Kind: string);
+var
+  Http: Variant;
+  Body: string;
+begin
+  Body := '{"events":[{"event":"' + EventName + '","anonymous":true,"install_kind":"' + Kind + '"}],' +
+    '"os":"windows","arch":"{#MyAppArchLabel}","channel":"stable"}';
+  try
+    Http := CreateOleObject('WinHttp.WinHttpRequest.5.1');
+    Http.Open('POST', 'https://api.blazium.online/api/v1/public/events', False);
+    Http.SetRequestHeader('Content-Type', 'application/json');
+    Http.SetRequestHeader('X-App-Id', '3bc330b6-0395-4c1b-a4f1-62559c174ed5');
+    Http.SetRequestHeader('X-Build-Id', '{#MyAppVersion}');
+    Http.SetTimeouts(4000, 4000, 4000, 8000);
+    Http.Send(Body);
+    Log('Analytics WinHTTP status=' + IntToStr(Http.Status) + ' event=' + EventName);
+  except
+    Log('Analytics POST failed (ignored) event=' + EventName);
   end;
-  if WizardSilent then
-  begin
-    Result := True;
-    Exit;
-  end;
-  Result := WizardIsTaskSelected('analytics');
 end;
 
 function WantToolchain: Boolean;
@@ -467,57 +503,31 @@ begin
     Log('CLI toolchain apply failed to start');
 end;
 
+{ Save a yes only when the person ticked the box. A silent install or update
+  asks nobody, so it leaves the saved answer alone. }
 procedure PersistHubAnalyticsConsent;
-var
-  CfgDir, CfgPath, Enabled: string;
 begin
-  CfgDir := ExpandConstant('{userappdata}\Blazium\app_userdata\BlaziumHub');
-  CfgPath := CfgDir + '\hub_settings.cfg';
-  if WantAnalytics then
-    Enabled := 'true'
-  else
-    Enabled := 'false';
-  ForceDirectories(CfgDir);
-  SetIniString('privacy', 'data_collection_decided', 'true', CfgPath);
-  SetIniString('privacy', 'data_collection_enabled', Enabled, CfgPath);
-  SetIniString('privacy', 'data_collection_anonymous', 'true', CfgPath);
-  RegWriteStringValue(HKEY_LOCAL_MACHINE, BlaziumHubRegKey, 'AnalyticsEnabled', Enabled);
-  Log('Wrote Hub analytics consent enabled=' + Enabled + ' path=' + CfgPath);
+  if WizardSilent or CmdLineParamExists('/NOANALYTICS') or not WizardIsTaskSelected('shareusage') then
+  begin
+    Log('Hub analytics answer left as it is');
+    Exit;
+  end;
+  ForceDirectories(ExtractFileDir(HubSettingsPath));
+  SetIniString('privacy', 'data_collection_decided', 'true', HubSettingsPath);
+  SetIniString('privacy', 'data_collection_enabled', 'true', HubSettingsPath);
+  SetIniString('privacy', 'data_collection_anonymous', 'true', HubSettingsPath);
+  SetIniString('privacy', 'data_collection_answer', '2', HubSettingsPath);
+  Log('Saved Hub analytics consent path=' + HubSettingsPath);
 end;
 
 procedure PostAnonymousInstallEvent;
-var
-  Http: Variant;
-  Body, EventName, Kind: string;
 begin
-  if not WantAnalytics then
-  begin
-    Log('Install analytics skipped');
-    Exit;
-  end;
-  if GIsUpgrade then
-  begin
-    EventName := 'hub_upgraded';
-    Kind := 'upgrade';
-  end
+  if CmdLineParamExists('/NOANALYTICS') or not HubAnalyticsAgreed then
+    Log('Install analytics skipped')
+  else if GIsUpgrade then
+    PostHubEvent('hub_upgraded', 'upgrade')
   else
-  begin
-    EventName := 'hub_installed';
-    Kind := 'fresh';
-  end;
-  Body := '{"event":"' + EventName + '","anonymous":true,"os":"Windows","arch":"{#MyAppArchLabel}","version":"{#MyAppVersion}","install_kind":"' + Kind + '"}';
-  try
-    Http := CreateOleObject('WinHttp.WinHttpRequest.5.1');
-    Http.Open('POST', 'https://crash.blazium.app/v1/events', False);
-    Http.SetRequestHeader('Content-Type', 'application/json');
-    Http.SetRequestHeader('X-App-Id', '3bc330b6-0395-4c1b-a4f1-62559c174ed5');
-    Http.SetRequestHeader('X-Build-Id', '{#MyAppVersion}');
-    Http.SetTimeouts(4000, 4000, 4000, 8000);
-    Http.Send(Body);
-    Log('Install analytics WinHTTP status=' + IntToStr(Http.Status) + ' event=' + EventName);
-  except
-    Log('Install analytics POST failed (ignored)');
-  end;
+    PostHubEvent('hub_installed', 'fresh');
 end;
 
 procedure InstallGamesLauncher;
@@ -564,66 +574,12 @@ begin
   end;
 end;
 
-function CfgAnalyticsDecided(const CfgPath: string): Boolean;
-begin
-  Result := FileExists(CfgPath) and
-    (CompareText(GetIniString('privacy', 'data_collection_decided', '', CfgPath), 'true') = 0);
-end;
-
-function CfgAnalyticsEnabled(const CfgPath: string): Boolean;
-begin
-  Result := CompareText(GetIniString('privacy', 'data_collection_enabled', '', CfgPath), 'true') = 0;
-end;
-
-{ Uninstall cannot use WizardIsTaskSelected. Prefer Hub settings (user may have
-  opted out later), then the AnalyticsEnabled value written at install. }
-function WantUninstallAnalytics: Boolean;
-var
-  BlaziumCfg, RegVal: string;
-begin
-  if CmdLineParamExists('/NOANALYTICS') then
-  begin
-    Result := False;
-    Exit;
-  end;
-  { Runtime user:// (config/name=BlaziumHub). }
-  BlaziumCfg := ExpandConstant('{userappdata}\Blazium\app_userdata\BlaziumHub\hub_settings.cfg');
-  if CfgAnalyticsDecided(BlaziumCfg) then
-  begin
-    Result := CfgAnalyticsEnabled(BlaziumCfg);
-    Exit;
-  end;
-  if RegQueryStringValue(HKEY_LOCAL_MACHINE, BlaziumHubRegKey, 'AnalyticsEnabled', RegVal) then
-  begin
-    Result := CompareText(RegVal, 'true') = 0;
-    Exit;
-  end;
-  Result := False;
-end;
-
 procedure PostAnonymousUninstallEvent;
-var
-  Http: Variant;
-  Body: string;
 begin
-  if not WantUninstallAnalytics then
-  begin
-    Log('Uninstall analytics skipped');
-    Exit;
-  end;
-  Body := '{"event":"hub_uninstalled","anonymous":true,"os":"Windows","arch":"{#MyAppArchLabel}","version":"{#MyAppVersion}","install_kind":"uninstall"}';
-  try
-    Http := CreateOleObject('WinHttp.WinHttpRequest.5.1');
-    Http.Open('POST', 'https://crash.blazium.app/v1/events', False);
-    Http.SetRequestHeader('Content-Type', 'application/json');
-    Http.SetRequestHeader('X-App-Id', '3bc330b6-0395-4c1b-a4f1-62559c174ed5');
-    Http.SetRequestHeader('X-Build-Id', '{#MyAppVersion}');
-    Http.SetTimeouts(4000, 4000, 4000, 8000);
-    Http.Send(Body);
-    Log('Uninstall analytics WinHTTP status=' + IntToStr(Http.Status) + ' event=hub_uninstalled');
-  except
-    Log('Uninstall analytics POST failed (ignored)');
-  end;
+  if CmdLineParamExists('/NOANALYTICS') or not HubAnalyticsAgreed then
+    Log('Uninstall analytics skipped')
+  else
+    PostHubEvent('hub_uninstalled', 'uninstall');
 end;
 
 function SharedRoot: String;

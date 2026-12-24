@@ -22,6 +22,8 @@ boot_splash/fullsize=false
 boot_splash/use_filter=false
 config/icon="res://assets/icons/icon.svg"
 config/windows_native_icon="res://assets/icons/icon.svg"
+analytics/enabled=false
+analytics/require_user_consent=true
 crash_reporter/enabled=true
 crash_reporter/app_id="3bc330b6-0395-4c1b-a4f1-62559c174ed5"
 crash_reporter/app_name="Blazium Hub"
@@ -51,6 +53,7 @@ HubUpdates="*res://scripts/gdscript/hub_updates.gd"
 SingleInstance="*res://autoload/single_instance.gd"
 SystemTray="*res://autoload/system_tray.gd"
 HubRemoteSecret="*res://scripts/gdscript/hub_remote_secret.gd"
+HubAnalytics="*res://scripts/gdscript/hub_analytics.gd"
 
 [blazium]
 

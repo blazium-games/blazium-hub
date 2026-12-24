@@ -4,6 +4,11 @@ extends Node
 const HubSanitize := preload("res://scripts/gdscript/hub_sanitize.gd")
 
 const CONFIG_PATH := "user://hub_settings.cfg"
+## Saved with an answer the person gave. Older Windows installers wrote "yes"
+## during silent updates without asking, and saved no such number.
+const ANSWER_VERSION := 2
+
+signal data_collection_changed()
 
 var cli_path: String = ""
 var minimize_to_tray: bool = true
@@ -52,6 +57,7 @@ func set_cli_path_value(path: String) -> void:
 func load_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(config_path()) != OK:
+		_apply_data_collection()
 		return
 	var loaded := str(cfg.get_value("paths", "cli_path", ""))
 	cli_path = loaded if HubSanitize.is_safe_cli_path(loaded) else ""
@@ -60,6 +66,9 @@ func load_settings() -> void:
 	data_collection_decided = bool(cfg.get_value("privacy", "data_collection_decided", false))
 	data_collection_enabled = bool(cfg.get_value("privacy", "data_collection_enabled", false))
 	data_collection_anonymous = bool(cfg.get_value("privacy", "data_collection_anonymous", true))
+	if data_collection_enabled and not is_personal_answer(int(cfg.get_value("privacy", "data_collection_answer", 0)), OS.get_name()):
+		data_collection_decided = false
+		data_collection_enabled = false
 	var fav_raw: Variant = cfg.get_value("projects", "favorite_projects", PackedStringArray())
 	var fav_arr: Array = []
 	if typeof(fav_raw) == TYPE_PACKED_STRING_ARRAY:
@@ -99,6 +108,8 @@ func save_settings() -> void:
 	cfg.set_value("privacy", "data_collection_decided", data_collection_decided)
 	cfg.set_value("privacy", "data_collection_enabled", data_collection_enabled)
 	cfg.set_value("privacy", "data_collection_anonymous", data_collection_anonymous)
+	if data_collection_decided:
+		cfg.set_value("privacy", "data_collection_answer", ANSWER_VERSION)
 	cfg.set_value("projects", "favorite_projects", PackedStringArray(favorite_projects))
 	cfg.set_value("updates", "declined_editor_versions", PackedStringArray(declined_editor_versions))
 	cfg.set_value("projects", "last_project_parent", last_project_parent)
@@ -224,6 +235,10 @@ func add_declined_editor_version(version: String) -> void:
 	save_settings()
 
 
+static func is_personal_answer(answer_version: int, os_name: String) -> bool:
+	return answer_version >= ANSWER_VERSION or os_name != "Windows"
+
+
 func has_data_collection_consent() -> bool:
 	return data_collection_decided and data_collection_enabled
 
@@ -247,13 +262,16 @@ func should_attach_editor_crash_reporter() -> bool:
 
 
 func _apply_data_collection() -> void:
-	ProjectSettings.set_setting("crash_reporter/enabled", data_collection_enabled)
+	var agreed := has_data_collection_consent()
+	ProjectSettings.set_setting("application/crash_reporter/enabled", agreed)
+	ProjectSettings.set_setting("application/analytics/enabled", agreed)
+	data_collection_changed.emit()
 	if not Engine.has_singleton("Analytics"):
 		return
 	var analytics: Object = Engine.get_singleton("Analytics")
 	if analytics == null:
 		return
-	if data_collection_decided and analytics.has_method("set_consent"):
-		analytics.call("set_consent", data_collection_enabled)
+	if analytics.has_method("set_consent"):
+		analytics.call("set_consent", agreed)
 	if analytics.has_method("set_anonymous"):
 		analytics.call("set_anonymous", data_collection_anonymous)
