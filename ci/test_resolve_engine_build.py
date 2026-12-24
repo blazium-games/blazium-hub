@@ -24,7 +24,7 @@ class Service:
         base = f"{rb.CDN}/{channel}/{version}"
         catalog = f"{rb.CDN}/catalog/versions/{channel}.json"
         self.pages[catalog] = json.dumps(
-            json.loads(self.pages[catalog]) + [{"version": version, "released_on": f"2026-12-{day:02}T08:00:00.05Z"}]
+            json.loads(self.pages[catalog]) + [{"version": version, "released_on": f"2026-12-{day:02}T08:00:00.0379Z"}]
         )
         names = [f"BlaziumEditor_v{version}{s}" for s in ("_linux.mono.x86_64.zip", "_linux.x86_64.zip", "_windows.64bit.zip")]
         self.pages[f"{base}/editors.json"] = json.dumps(

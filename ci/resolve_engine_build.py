@@ -20,7 +20,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any
 
 CDN = "https://cdn.blazium.app"
@@ -63,8 +63,8 @@ def request(url: str, method: str = "GET", attempts: int = 4) -> str:
 
 
 def published_at(entry: dict[str, Any]) -> datetime:
-    when = datetime.fromisoformat(str(entry["released_on"]).replace("Z", "+00:00"))
-    return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+    # UTC. Python 3.10 on the runner cannot read the catalog's odd fractions, so keep whole seconds.
+    return datetime.strptime(str(entry["released_on"])[:19], "%Y-%m-%dT%H:%M:%S")
 
 
 def candidates() -> list[tuple[str, str]]:
