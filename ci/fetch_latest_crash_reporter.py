@@ -14,8 +14,26 @@ from pathlib import Path
 from typing import Any
 
 CRASH_REPORTER_JSON = "https://cdn.blazium.app/crash_reporter/crash_reporter.json"
+MIN_CRASH_REPORTER_VERSION = (0, 1, 13)
 MAX_ATTEMPTS = 6
 RETRY_SLEEP_SEC = 5
+
+
+def parse_version(raw: str) -> tuple[int, int, int]:
+    cleaned = raw.strip()
+    if cleaned.startswith(("v", "V")):
+        cleaned = cleaned[1:]
+    m = re.match(r"^(\d+)\.(\d+)(?:\.(\d+))?", cleaned)
+    if not m:
+        raise ValueError(f"invalid version string: {raw!r}")
+    return int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)
+
+
+def version_at_least(raw: str, minimum: tuple[int, int, int] = MIN_CRASH_REPORTER_VERSION) -> bool:
+    try:
+        return parse_version(raw) >= minimum
+    except ValueError:
+        return False
 
 
 def resolve_download(
@@ -114,6 +132,14 @@ def main() -> int:
     if latest and version != latest:
         print(
             f"refusing crash_reporter {version}; catalog latest is {latest}",
+            file=sys.stderr,
+        )
+        return 1
+
+    if not version_at_least(version, MIN_CRASH_REPORTER_VERSION):
+        min_str = ".".join(str(x) for x in MIN_CRASH_REPORTER_VERSION)
+        print(
+            f"refusing crash_reporter {version}; require {min_str} or later",
             file=sys.stderr,
         )
         return 1

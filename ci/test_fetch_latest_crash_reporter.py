@@ -6,8 +6,13 @@ import unittest
 from pathlib import Path
 
 from fetch_latest_cli import resolve_download as resolve_cli
-from fetch_latest_crash_reporter import resolve_download as resolve_crash
-from fetch_latest_crash_reporter import version_sidecar_path, write_version_sidecar
+from fetch_latest_crash_reporter import (
+    MIN_CRASH_REPORTER_VERSION,
+    resolve_download as resolve_crash,
+    version_at_least,
+    version_sidecar_path,
+    write_version_sidecar,
+)
 
 
 def _catalog() -> dict:
@@ -56,6 +61,17 @@ class VersionSidecarTests(unittest.TestCase):
             self.assertEqual(path, version_sidecar_path(out))
             self.assertEqual(path.name, "crash_reporter.version")
             self.assertEqual(path.read_text(encoding="utf-8").strip(), "0.1.2")
+
+
+class MinimumVersionTests(unittest.TestCase):
+    def test_requires_0_1_13_or_later(self) -> None:
+        self.assertEqual(MIN_CRASH_REPORTER_VERSION, (0, 1, 13))
+        self.assertFalse(version_at_least("0.1.12"))
+        self.assertFalse(version_at_least("0.1.7"))
+        self.assertTrue(version_at_least("0.1.13"))
+        self.assertTrue(version_at_least("v0.1.13"))
+        self.assertTrue(version_at_least("0.1.14"))
+        self.assertTrue(version_at_least("0.2.0"))
 
 
 if __name__ == "__main__":
