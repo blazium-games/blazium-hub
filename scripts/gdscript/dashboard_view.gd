@@ -576,6 +576,9 @@ static func human_size(n: Variant) -> String:
 	return "%.0f KB" % (v / 1024.0)
 
 
+## The service names a custom event with this field. `name` is empty.
+const SCHEMA_NAME := "event_name"
+
 const KEY_LABELS := {
 	"daily_active_users": "Daily active players",
 	"sessions_today": "Sessions today",
@@ -833,4 +836,4 @@ func _load_analytics() -> void:
 		_analytics_tiles.add_child(none)
 	_fill_tree(_achievements_tree, ach, [func(a): return a.get("name", a.get("title", "")), "unlocked_by"], "No achievements defined")
 	_fill_tree(_stats_tree, st, [func(x): return pretty_key(str(x.get("name", ""))), "value"], "No stats defined")
-	_fill_tree(_schemas_tree, sch, ["name", func(s): return ", ".join(PackedStringArray(list_from(s.get("fields", []), "fields").map(func(f): return str(f))))], "No custom event schemas")
+	_fill_tree(_schemas_tree, sch, [SCHEMA_NAME, func(s): return ", ".join(PackedStringArray(list_from(s.get("fields", []), "fields").map(func(f): return str(f))))], "No custom event schemas")

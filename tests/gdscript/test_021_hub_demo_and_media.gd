@@ -32,6 +32,8 @@ func test_021_demo_cli_and_api_data() -> void:
 	for tail in ["lint", "channels", "builds", "crashes", "bugs", "analytics", "achievements", "stats", "analytics/schemas"]:
 		var res: Dictionary = demo.api_response(HTTPClient.METHOD_GET, "/private/games/%s/%s" % [uid, tail])
 		assert_true(bool(res["ok"]), tail)
+	var schemas: Array = demo.api_response(HTTPClient.METHOD_GET, "/private/games/%s/analytics/schemas" % uid)["data"]
+	assert_eq(schemas.map(func(s): return str(s.get(DashboardView.SCHEMA_NAME, ""))), ["level_start", "level_complete", "purchase"])
 	var put: Dictionary = demo.api_response(HTTPClient.METHOD_PUT, "/private/games/%s/bugs/bug-1" % uid, {"status": "fixed"})
 	assert_true(bool(put["data"].get("demo", false)))
 	demo.free()
