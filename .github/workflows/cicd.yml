@@ -86,6 +86,8 @@ jobs:
       - name: Run Autowork (GDScript + Luau)
         run: |
           set -euo pipefail
+          # Without an import the class names and fonts are missing and whole suites do not load.
+          "${{ steps.editor.outputs.bin }}" --headless --path "$GITHUB_WORKSPACE" --import
           "${{ steps.editor.outputs.bin }}" --headless --path "$GITHUB_WORKSPACE" -s run_tests.gd
 
   resolve-engine:

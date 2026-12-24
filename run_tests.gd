@@ -28,6 +28,9 @@ func _initialize() -> void:
 	var settings_backup := FileAccess.get_file_as_bytes(settings_path) if had_settings else PackedByteArray()
 
 	autowork.run_tests()
+	# Newer engines pause between scripts, so run_tests() can return before the suites are done.
+	if not autowork.is_finished():
+		await autowork.tests_finished
 
 	if had_settings:
 		var f := FileAccess.open(settings_path, FileAccess.WRITE)

@@ -1,6 +1,11 @@
 -- Companion Luau API mirror of CdnClient (autoload uses scripts/gdscript/cdn_client.gd).
 local CDN_BASE = "https://cdn.blazium.app"
 
+-- A local function: the engine's Luau instances cannot call other class methods through self.
+local function is_engine_reference(reference)
+	return reference == "blazium-dev" or reference == "blazium_4.8"
+end
+
 local CdnClient = {
 	extends = "Node",
 	class_name = "CdnClientService",
@@ -23,7 +28,7 @@ local CdnClient = {
 	end,
 
 	is_valid_engine_reference = function(_self, reference)
-		return reference == "blazium-dev" or reference == "blazium_4.8"
+		return is_engine_reference(reference)
 	end,
 
 	latest_path = function(self, channel, reference)
@@ -32,7 +37,7 @@ local CdnClient = {
 		if ref == "" then
 			return "/catalog/versions/" .. ch .. "/latest.json"
 		end
-		if not self:is_valid_engine_reference(ref) then
+		if not is_engine_reference(ref) then
 			return ""
 		end
 		return "/catalog/versions/" .. ch .. "/" .. ref .. "/latest.json"
