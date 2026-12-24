@@ -115,7 +115,7 @@ func _seed_first_party_catalog() -> void:
 			"compat": "4.3,4.8",
 			"author": "Blazium",
 			"download_url": "https://github.com/blazium-games/games_plugin/releases/latest",
-			"description": "Sign-in, lobbies, achievements, stats, Scripted API, and in-game bug reporter.",
+			"description": "Sign-in, lobbies, achievements, stats, analytics events with player consent, Scripted API, and in-game bug reporter.",
 		},
 		{
 			"id": "blazium_crash_helpers",
