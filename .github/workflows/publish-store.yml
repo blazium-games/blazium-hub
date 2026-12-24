@@ -50,7 +50,7 @@ jobs:
       - name: Install chauffeur
         run: |
           set -euo pipefail
-          npm install -g @blazium-games/cli
+          npm install -g @blazium-games/cli@0.1.55
           chauffeur --version
 
       - name: Fetch pinned release verifier
