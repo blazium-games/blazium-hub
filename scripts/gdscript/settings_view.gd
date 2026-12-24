@@ -26,6 +26,7 @@ var _about_label: Label = null
 var _account_label: Label = null
 var _account_sign_in_btn: Button = null
 var _account_sign_out_btn: Button = null
+var _test_event_btn: Button = null
 
 
 func _ready() -> void:
@@ -87,6 +88,12 @@ func _polish_layout() -> void:
 	cli_path_edit.tooltip_text = "Press Enter or Save to apply. Leave empty to find blazium-cli automatically."
 	install_path_edit.tooltip_text = "Press Save to apply. Editors you already installed are moved there."
 	install_path_edit.text_submitted.connect(func(_t): _on_set_install())
+	_test_event_btn = Button.new()
+	_test_event_btn.name = "TestEventBtn"
+	_test_event_btn.text = "Send a test event"
+	_test_event_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_test_event_btn.pressed.connect(_on_send_test_event)
+	anonymous_check.add_sibling(_test_event_btn)
 	_sync_anonymous_hint()
 	data_collection_check.toggled.connect(func(_on): _sync_anonymous_hint())
 
@@ -94,6 +101,9 @@ func _polish_layout() -> void:
 func _sync_anonymous_hint() -> void:
 	anonymous_check.tooltip_text = "Turn on crash reports first" if anonymous_check.disabled \
 		else "Send reports without your Blazium Games account name"
+	_test_event_btn.disabled = anonymous_check.disabled
+	_test_event_btn.tooltip_text = "Turn on crash reports and usage statistics first" if _test_event_btn.disabled \
+		else "Sends one event marked as a test and shows the answer"
 
 
 func _build_extra_sections() -> void:
@@ -250,6 +260,16 @@ func _refresh_privacy_controls() -> void:
 	data_collection_check.set_pressed_no_signal(HubSettings.data_collection_enabled)
 	anonymous_check.set_pressed_no_signal(HubSettings.data_collection_anonymous)
 	anonymous_check.disabled = not HubSettings.data_collection_enabled
+	_sync_anonymous_hint()
+
+
+func _on_send_test_event() -> void:
+	_test_event_btn.disabled = true
+	status.text = "Sending a test event…"
+	status.text = await HubAnalytics.send_test()
+	_sync_anonymous_hint()
+	if HubLog:
+		HubLog.append(status.text)
 
 
 func _on_copy_logs() -> void:
