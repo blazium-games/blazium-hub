@@ -79,6 +79,8 @@ var _analytics_tiles: HFlowContainer
 var _levels_summary_label: Label
 var _levels_open_btn: Button
 var _levels_tree: Tree
+var _economy_alert_label: Label
+var _economy_tree: Tree
 var _schemas_tree: Tree
 var _achievements_tree: Tree
 var _stats_tree: Tree
@@ -565,6 +567,27 @@ func _build_analytics() -> Control:
 	col.add_child(_levels_summary_label)
 	_levels_tree = _make_tree([["Level", 3], ["Started", 1], ["Completed", 1], ["Stopped", 1], ["Win share", 2], ["Avg attempts", 1]], 140)
 	col.add_child(_levels_tree)
+	var econ_head := HBoxContainer.new()
+	econ_head.add_theme_constant_override("separation", 10)
+	var econ_title := _heading("Economy")
+	econ_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	econ_head.add_child(econ_title)
+	var econ_web := Button.new()
+	econ_web.text = "Open Economy report on web"
+	econ_web.flat = true
+	econ_web.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	econ_web.pressed.connect(func():
+		var sess := _session()
+		if sess != null and not _game_uid.is_empty():
+			sess.open_external_url(economy_web_url(_game_uid)))
+	econ_head.add_child(econ_web)
+	col.add_child(econ_head)
+	_economy_alert_label = _hint_label()
+	_economy_alert_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_economy_alert_label.clip_text = false
+	col.add_child(_economy_alert_label)
+	_economy_tree = _make_tree([["Currency", 2], ["Earned", 1], ["Spent", 1], ["Net", 1], ["Avg held", 1], ["Source", 2], ["Hint", 2]], 110)
+	col.add_child(_economy_tree)
 	col.add_child(_heading("Achievements"))
 	_achievements_tree = _make_tree([["Achievement", 3], ["Unlocked by", 1]], 110)
 	col.add_child(_achievements_tree)
@@ -602,6 +625,55 @@ static func human_size(n: Variant) -> String:
 
 ## The service names a custom event with this field. `name` is empty.
 const SCHEMA_NAME := "event_name"
+
+
+static func economy_web_url(game_uid: String) -> String:
+	return "https://blazium.games/edit/%s/analytics/economy" % game_uid.uri_encode()
+
+
+static func economy_rows_from(report: Variant) -> Array:
+	if typeof(report) != TYPE_DICTIONARY:
+		return []
+	var rows: Array = []
+	for c in list_from(report.get("currencies", []), "currencies"):
+		if typeof(c) != TYPE_DICTIONARY:
+			continue
+		var code := str(c.get("currency", ""))
+		var disp := str(c.get("display_name", ""))
+		var label := "%s (%s)" % [disp, code] if not disp.is_empty() and disp != code else code
+		var hint_val: Variant = c.get("spelling_hint", null)
+		var hint_text := ""
+		if typeof(hint_val) == TYPE_DICTIONARY:
+			hint_text = str(hint_val.get("message", ""))
+		var avg_val: Variant = c.get("avg_balance", null)
+		var avg_text := "—" if avg_val == null else str(avg_val)
+		var net := float(c.get("net_difference", 0))
+		var net_text := ("+" if net > 0.0 else "") + str(c.get("net_difference", 0))
+		rows.append({
+			"currency": label,
+			"earned": str(c.get("earned", 0)),
+			"spent": str(c.get("spent", 0)),
+			"net": net_text,
+			"avg_balance": avg_text,
+			"source_label": str(c.get("source_label", "Reported by player game")),
+			"hint": hint_text,
+		})
+	return rows
+
+
+static func economy_alert_text(report: Variant) -> String:
+	if typeof(report) != TYPE_DICTIONARY:
+		return "Informational economy telemetry only. Never pay anything out from these numbers."
+	var parts := PackedStringArray()
+	for w in list_from(report.get("warnings", []), "warnings"):
+		if typeof(w) == TYPE_DICTIONARY:
+			var msg := str(w.get("message", "")).strip_edges()
+			if not msg.is_empty():
+				parts.append("Warning: " + msg)
+	var note := str(report.get("payout_warning", "Informational economy telemetry only. Never pay anything out from these numbers.")).strip_edges()
+	if not note.is_empty():
+		parts.append(note)
+	return "\n".join(parts)
 
 const KEY_LABELS := {
 	"daily_active_users": "Daily active players",
@@ -897,6 +969,7 @@ func _on_detail_record_changed(kind: String, _record_id: String) -> void:
 func _load_analytics() -> void:
 	var an: Variant = await _fetch("/private/games/%s/analytics")
 	var lv: Variant = await _fetch("/private/games/%s/analytics/levels")
+	var econ: Variant = await _fetch("/private/games/%s/analytics/economy")
 	var sch := list_from(await _fetch("/private/games/%s/analytics/schemas"), "schemas")
 	var ach := list_from(await _fetch("/private/games/%s/achievements"), "achievements")
 	var st := list_from(await _fetch("/private/games/%s/stats"), "stats")
@@ -923,6 +996,8 @@ func _load_analytics() -> void:
 		func(r): return format_level_win_share(r),
 		func(r): return format_level_attempts(r),
 	], "No level events yet — send level_start, level_complete, and level_fail.")
+	_economy_alert_label.text = economy_alert_text(econ)
+	_fill_tree(_economy_tree, economy_rows_from(econ), ["currency", "earned", "spent", "net", "avg_balance", "source_label", "hint"], "No economy events yet (send currency_earned, currency_spent, item_acquired, or item_used)")
 	_fill_tree(_achievements_tree, ach, [func(a): return a.get("name", a.get("title", "")), "unlocked_by"], "No achievements defined")
 	_fill_tree(_stats_tree, st, [func(x): return pretty_key(str(x.get("name", ""))), "value"], "No stats defined")
 	_fill_tree(_schemas_tree, sch, [SCHEMA_NAME, func(s): return ", ".join(PackedStringArray(list_from(s.get("fields", []), "fields").map(func(f): return str(f))))], "No custom event schemas")

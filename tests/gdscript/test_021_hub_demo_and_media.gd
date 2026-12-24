@@ -29,9 +29,18 @@ func test_021_demo_cli_and_api_data() -> void:
 	assert_true(bool(games["ok"]))
 	assert_eq((games["data"] as Array).size(), 3)
 	var uid := str(games["data"][0]["uid"])
-	for tail in ["lint", "channels", "builds", "crashes", "bugs", "analytics", "achievements", "stats", "analytics/schemas"]:
+	for tail in ["lint", "channels", "builds", "crashes", "bugs", "analytics", "analytics/economy", "achievements", "stats", "analytics/schemas"]:
 		var res: Dictionary = demo.api_response(HTTPClient.METHOD_GET, "/private/games/%s/%s" % [uid, tail])
 		assert_true(bool(res["ok"]), tail)
+	var econ: Dictionary = demo.api_response(HTTPClient.METHOD_GET, "/private/games/%s/analytics/economy" % uid)["data"]
+	var econ_rows: Array = DashboardView.economy_rows_from(econ)
+	assert_eq(econ_rows.size(), 3)
+	assert_eq(str(econ_rows[0]["currency"]), "Gold Coins (gold)")
+	assert_eq(str(econ_rows[0]["source_label"]), "Server-verified")
+	assert_eq(str(econ_rows[2]["currency"]), "gld")
+	assert_true(str(econ_rows[2]["hint"]).contains("gold"))
+	assert_true(DashboardView.economy_alert_text(econ).contains("exploit"))
+	assert_eq(DashboardView.economy_web_url(uid), "https://blazium.games/edit/%s/analytics/economy" % uid.uri_encode())
 	var schemas: Array = demo.api_response(HTTPClient.METHOD_GET, "/private/games/%s/analytics/schemas" % uid)["data"]
 	assert_eq(schemas.map(func(s): return str(s.get(DashboardView.SCHEMA_NAME, ""))), ["level_start", "level_complete", "purchase"])
 	var put: Dictionary = demo.api_response(HTTPClient.METHOD_PUT, "/private/games/%s/bugs/bug-1" % uid, {"status": "fixed"})
