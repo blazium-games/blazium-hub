@@ -306,9 +306,9 @@ func _game_endpoint(game_uid: String, tail: String) -> Dictionary:
 			})
 		"analytics/schemas":
 			return _ok([
-				{"name": "level_start", "fields": ["level", "difficulty"]},
-				{"name": "level_complete", "fields": ["level", "time", "deaths"]},
-				{"name": "purchase", "fields": ["sku", "price"]},
+				{"event_name": "level_start", "fields": ["level", "difficulty"]},
+				{"event_name": "level_complete", "fields": ["level", "time", "deaths"]},
+				{"event_name": "purchase", "fields": ["sku", "price"]},
 			])
 		"achievements":
 			return _ok([
