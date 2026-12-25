@@ -181,3 +181,24 @@ func test_011_updates_are_checked_at_once_when_nothing_is_asked() -> void:
 	updates.check_after_question(null)
 	assert_eq(updates.checks, 1)
 	updates.free()
+
+
+func test_011_cli_without_start_right_is_repaired() -> void:
+	if OS.get_name() == "Windows":
+		assert_eq(HubCli.cli_without_start_right(), "", "Windows has no such right")
+		return
+	var before: String = HubCli.cli_path
+	var path := ProjectSettings.globalize_path("user://repair_test/blazium-cli")
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string("#!/bin/sh\n")
+	file.close()
+	HubCli.cli_path = path
+	FileAccess.set_unix_permissions(path, FileAccess.UNIX_READ_OWNER | FileAccess.UNIX_WRITE_OWNER)
+	assert_eq(HubCli.cli_without_start_right(), path, "found")
+	assert_true(HubUpdates.repair_body(path).contains("sudo chmod 755 " + path), "command for the terminal")
+	assert_true(await HubCli.repair_start_right_async(path), "repaired")
+	assert_eq(HubCli.cli_without_start_right(), "", "starts again")
+	HubCli.cli_path = before
+	DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(path.get_base_dir())

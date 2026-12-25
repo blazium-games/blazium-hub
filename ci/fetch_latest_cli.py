@@ -15,6 +15,8 @@ from typing import Any
 CLI_JSON = "https://cdn.blazium.app/cli/cli.json"
 MAX_ATTEMPTS = 6
 RETRY_SLEEP_SEC = 5
+# The self-update of older versions can leave a CLI on Linux that does not start.
+MIN_VERSION = (0, 1, 43)
 
 
 def resolve_download(
@@ -26,7 +28,7 @@ def resolve_download(
     """
     versions: dict[str, Any] = manifest.get("versions") or {}
     latest = (manifest.get("latest") or "").strip() or None
-    if not latest:
+    if not latest or tuple(int(n) for n in latest.split(".")) < MIN_VERSION:
         return None, None, latest
     entry = versions.get(latest) or {}
     for d in entry.get("downloads") or []:

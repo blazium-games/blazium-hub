@@ -20,6 +20,7 @@ var _dismissed: Dictionary = {} # product -> true
 var _queue: Array = [] # Array of Dictionary product statuses
 var _busy: bool = false
 var _dialog: ConfirmationDialog
+var _repair_dialog: ConfirmationDialog
 var _pending: Dictionary = {}
 var _last_summary: String = ""
 var _hub_includes_cli: bool = false
@@ -167,6 +168,11 @@ func check_and_prompt(clear_session_dismissals: bool = false) -> void:
 		return
 	if clear_session_dismissals:
 		clear_dismissals()
+	# Without the CLI there is no update check either.
+	var broken_cli := HubCli.cli_without_start_right()
+	if not broken_cli.is_empty():
+		_ask_cli_repair(broken_cli)
+		return
 	_busy = true
 	status_changed.emit("Checking for updates…")
 	var data: Variant = HubCli.update_check("all", hub_version(), install_root())
@@ -197,6 +203,46 @@ func check_and_prompt(clear_session_dismissals: bool = false) -> void:
 	_last_summary = ("1 update available" if _queue.size() == 1 else "%d updates available" % _queue.size())
 	status_changed.emit(_last_summary)
 	_show_next()
+
+
+static func repair_body(path: String) -> String:
+	return ("The Blazium command line program (blazium-cli) cannot start, because an update left it without the right to do so. "
+		+ "Without it, the Hub cannot show your editors and projects or install updates.\n\n"
+		+ "Repair it now? Linux may ask for your password.\n\n"
+		+ "You can also do it in a terminal:\nsudo chmod 755 %s") % path
+
+
+func _ask_cli_repair(path: String) -> void:
+	_last_summary = "blazium-cli cannot start and needs a repair"
+	status_changed.emit(_last_summary)
+	if _repair_dialog == null or not is_instance_valid(_repair_dialog):
+		_repair_dialog = ConfirmationDialog.new()
+		_repair_dialog.size.x = 600
+		_repair_dialog.title = "Repair blazium-cli"
+		_repair_dialog.ok_button_text = "Repair"
+		_repair_dialog.get_ok_button().theme_type_variation = "FilledButton"
+		_repair_dialog.cancel_button_text = "Not now"
+		_repair_dialog.dialog_autowrap = true
+		_repair_dialog.confirmed.connect(_on_repair_accepted)
+		get_tree().root.add_child(_repair_dialog)
+	_repair_dialog.dialog_text = repair_body(path)
+	_repair_dialog.popup_centered()
+
+
+func _on_repair_accepted() -> void:
+	if _busy:
+		return
+	_busy = true
+	status_changed.emit("Repairing blazium-cli…")
+	var ok: bool = await HubCli.repair_start_right_async(HubCli.cli_without_start_right())
+	_busy = false
+	if not ok:
+		_last_summary = "blazium-cli could not be repaired. Settings > Check for updates offers it again."
+		status_changed.emit(_last_summary)
+		return
+	if HubState and HubState.has_method("refresh_all"):
+		HubState.refresh_all()
+	check_and_prompt()
 
 
 func _ensure_dialog() -> void:
