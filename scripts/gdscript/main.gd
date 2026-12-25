@@ -62,6 +62,7 @@ var _learn_view: VBoxContainer = null
 var _addons_view: VBoxContainer = null
 var _connect_wizard: ConfirmationDialog = null
 var _bug_dialog: ConfirmationDialog = null
+var _data_question: ConfirmationDialog = null
 var _layout_queued := false
 
 
@@ -429,6 +430,7 @@ func _maybe_show_data_collection_prompt() -> void:
 		return
 	var prompt: ConfirmationDialog = DATA_COLLECTION_PROMPT.instantiate()
 	add_child(prompt)
+	_data_question = prompt
 	prompt.consent_given.connect(_on_data_collection_consent)
 	prompt.set_anonymous(HubSettings.data_collection_anonymous)
 
@@ -482,7 +484,7 @@ func _initial_refresh() -> void:
 
 func _launch_update_check() -> void:
 	if HubUpdates:
-		HubUpdates.check_and_prompt(false)
+		HubUpdates.check_after_question(_data_question)
 
 
 func _on_error(msg: String) -> void:

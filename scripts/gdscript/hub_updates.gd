@@ -143,6 +143,21 @@ func prompt_body(product: String, latest: String, current: String) -> String:
 	return "%s %s is available (current %s). Update now?" % [label, latest, cur]
 
 
+## At the first start the data question is still open. Two windows on top of each other
+## cannot both be answered, so the update check waits for the answer.
+func check_after_question(question: Window) -> void:
+	if is_instance_valid(question) and question.visible:
+		question.connect("consent_given", _on_question_answered, CONNECT_ONE_SHOT)
+		return
+	check_and_prompt(false)
+
+
+func _on_question_answered(_enabled: bool, _anonymous: bool) -> void:
+	# The check blocks for a moment. One frame lets the answered question disappear first.
+	await get_tree().process_frame
+	check_and_prompt(false)
+
+
 func check_and_prompt(clear_session_dismissals: bool = false) -> void:
 	if _busy:
 		return
