@@ -15,6 +15,10 @@ func test_020_downloads_parse_progress_line() -> void:
 	assert_true(HubDownloads.parse_progress_line("not json").is_empty())
 
 
+func test_020_rollback_names_the_main_app() -> void:
+	assert_eq(PublishView.rollback_path("g1", "stable"), "/private/games/g1/channels/stable/rollback?app=")
+
+
 func test_020_session_ws_state_machine() -> void:
 	var sess := HubSession.new()
 	sess.handle_ws_message('{"action":"conn_id","conn_id":"c-1"}')
