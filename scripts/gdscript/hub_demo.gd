@@ -304,6 +304,50 @@ func _game_endpoint(game_uid: String, tail: String) -> Dictionary:
 				"crash_free_sessions": "99.2%",
 				"retention_d1": "41%",
 			})
+		"analytics/levels":
+			return _ok({
+				"has_events": true,
+				"highlights": [
+					{
+						"rank": 1,
+						"level": "cinder_spire",
+						"name": "Cinder Spire",
+						"players_started": 95,
+						"players_completed": 21,
+						"players_failed": 88,
+						"players_stopped": 74,
+						"win_share": {"numerator": 21, "denominator": 95, "percent": 22.1, "low_sample": false},
+						"drop_off_share": {"numerator": 74, "denominator": 95, "percent": 77.9, "low_sample": false},
+						"avg_attempts_to_win": 4.91,
+					},
+				],
+				"levels": [
+					{
+						"progression_order": 1,
+						"level": "orbital_dock",
+						"name": "Orbital Dock",
+						"players_started": 140,
+						"players_completed": 132,
+						"players_failed": 14,
+						"players_stopped": 8,
+						"win_share": {"numerator": 132, "denominator": 140, "percent": 94.3, "low_sample": false},
+						"drop_off_share": {"numerator": 8, "denominator": 140, "percent": 5.7, "low_sample": false},
+						"avg_attempts_to_win": 1.12,
+					},
+					{
+						"progression_order": 2,
+						"level": "cinder_spire",
+						"name": "Cinder Spire",
+						"players_started": 95,
+						"players_completed": 21,
+						"players_failed": 88,
+						"players_stopped": 74,
+						"win_share": {"numerator": 21, "denominator": 95, "percent": 22.1, "low_sample": false},
+						"drop_off_share": {"numerator": 74, "denominator": 95, "percent": 77.9, "low_sample": false},
+						"avg_attempts_to_win": 4.91,
+					},
+				],
+			})
 		"analytics/schemas":
 			return _ok([
 				{"event_name": "level_start", "fields": ["level", "difficulty"]},

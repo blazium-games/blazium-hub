@@ -76,6 +76,9 @@ var _bug_search: LineEdit
 var _bug_filter_buttons: Dictionary = {}
 var _bug_count_label: Label
 var _analytics_tiles: HFlowContainer
+var _levels_summary_label: Label
+var _levels_open_btn: Button
+var _levels_tree: Tree
 var _schemas_tree: Tree
 var _achievements_tree: Tree
 var _stats_tree: Tree
@@ -541,6 +544,27 @@ func _build_analytics() -> Control:
 	_analytics_tiles.add_theme_constant_override("h_separation", 10)
 	_analytics_tiles.add_theme_constant_override("v_separation", 10)
 	col.add_child(_analytics_tiles)
+	var levels_hdr := HBoxContainer.new()
+	levels_hdr.add_theme_constant_override("separation", 10)
+	col.add_child(levels_hdr)
+	var levels_title := _heading("Levels")
+	levels_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	levels_hdr.add_child(levels_title)
+	_levels_open_btn = Button.new()
+	_levels_open_btn.text = "Open Level Report"
+	_levels_open_btn.disabled = true
+	_levels_open_btn.pressed.connect(func():
+		var sess := _session()
+		var url := level_report_web_url(_game_uid)
+		if sess != null and not url.is_empty():
+			sess.open_external_url(url))
+	levels_hdr.add_child(_levels_open_btn)
+	_levels_summary_label = Label.new()
+	_levels_summary_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_levels_summary_label.add_theme_color_override("font_color", COLOR_MUTED)
+	col.add_child(_levels_summary_label)
+	_levels_tree = _make_tree([["Level", 3], ["Started", 1], ["Completed", 1], ["Stopped", 1], ["Win share", 2], ["Avg attempts", 1]], 140)
+	col.add_child(_levels_tree)
 	col.add_child(_heading("Achievements"))
 	_achievements_tree = _make_tree([["Achievement", 3], ["Unlocked by", 1]], 110)
 	col.add_child(_achievements_tree)
@@ -594,6 +618,59 @@ static func pretty_key(k: String) -> String:
 	if KEY_LABELS.has(k):
 		return str(KEY_LABELS[k])
 	return k.replace("_", " ").capitalize()
+
+
+static func level_report_web_url(game_uid: String) -> String:
+	var uid := game_uid.strip_edges()
+	if uid.is_empty():
+		return ""
+	return "https://blazium.games/edit/%s/analytics/levels" % uid.uri_encode()
+
+
+static func level_display_name(row: Dictionary) -> String:
+	var nm := str(row.get("name", "")).strip_edges()
+	if not nm.is_empty():
+		return nm
+	return str(row.get("level", "")).strip_edges()
+
+
+static func format_level_win_share(row: Dictionary) -> String:
+	var ws: Variant = row.get("win_share", null)
+	if typeof(ws) != TYPE_DICTIONARY:
+		return "—"
+	var num := int(ws.get("numerator", 0))
+	var denom := int(ws.get("denominator", 0))
+	if denom <= 0:
+		return "—"
+	if bool(ws.get("low_sample", false)) or ws.get("percent", null) == null:
+		return "%d/%d (<20 players)" % [num, denom]
+	return "%.1f%% (%d/%d)" % [float(ws.get("percent", 0.0)), num, denom]
+
+
+static func format_level_attempts(row: Dictionary) -> String:
+	var avg: Variant = row.get("avg_attempts_to_win", null)
+	if avg == null:
+		return "—"
+	return "%.2f" % float(avg)
+
+
+static func level_highlight_summary(report: Variant) -> String:
+	if typeof(report) != TYPE_DICTIONARY:
+		return "Send level_start, level_complete, and level_fail events to see where players fail and stop."
+	var highlights := list_from(report, "highlights")
+	if highlights.is_empty():
+		var rows := list_from(report, "levels")
+		if rows.is_empty():
+			return "Send level_start, level_complete, and level_fail events to see where players fail and stop."
+		return "%d levels tracked · no player drop-offs recorded in this window." % rows.size()
+	var top: Variant = highlights[0]
+	if typeof(top) != TYPE_DICTIONARY:
+		return "Send level_start, level_complete, and level_fail events to see where players fail and stop."
+	var title := level_display_name(top)
+	var stopped := int(top.get("players_stopped", 0))
+	var started := int(top.get("players_started", 0))
+	var win := format_level_win_share(top)
+	return "Largest drop-off: %s — %d stopped of %d started · win share %s" % [title, stopped, started, win]
 
 
 ## Height for a table that should show all its rows instead of scrolling inside the page.
@@ -819,6 +896,7 @@ func _on_detail_record_changed(kind: String, _record_id: String) -> void:
 
 func _load_analytics() -> void:
 	var an: Variant = await _fetch("/private/games/%s/analytics")
+	var lv: Variant = await _fetch("/private/games/%s/analytics/levels")
 	var sch := list_from(await _fetch("/private/games/%s/analytics/schemas"), "schemas")
 	var ach := list_from(await _fetch("/private/games/%s/achievements"), "achievements")
 	var st := list_from(await _fetch("/private/games/%s/stats"), "stats")
@@ -834,6 +912,17 @@ func _load_analytics() -> void:
 		none.text = "No analytics yet. They show up once players start sessions."
 		none.add_theme_color_override("font_color", COLOR_MUTED)
 		_analytics_tiles.add_child(none)
+	_levels_open_btn.disabled = _game_uid.is_empty()
+	_levels_summary_label.text = level_highlight_summary(lv)
+	var level_rows := list_from(lv, "levels")
+	_fill_tree(_levels_tree, level_rows, [
+		func(r): return level_display_name(r),
+		"players_started",
+		"players_completed",
+		"players_stopped",
+		func(r): return format_level_win_share(r),
+		func(r): return format_level_attempts(r),
+	], "No level events yet — send level_start, level_complete, and level_fail.")
 	_fill_tree(_achievements_tree, ach, [func(a): return a.get("name", a.get("title", "")), "unlocked_by"], "No achievements defined")
 	_fill_tree(_stats_tree, st, [func(x): return pretty_key(str(x.get("name", ""))), "value"], "No stats defined")
 	_fill_tree(_schemas_tree, sch, [SCHEMA_NAME, func(s): return ", ".join(PackedStringArray(list_from(s.get("fields", []), "fields").map(func(f): return str(f))))], "No custom event schemas")
