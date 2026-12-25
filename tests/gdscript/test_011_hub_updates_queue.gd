@@ -156,3 +156,49 @@ func test_011_session_dismiss_editor_drops_templates() -> void:
 	var names := _queue_names(HubUpdates.build_update_queue(products, {"editor": true}, []))
 	assert_eq(names.size(), 0, "session editor dismiss skips templates")
 	assert_true(names.find("templates") < 0, "templates not queued")
+
+
+class CountingUpdates extends "res://scripts/gdscript/hub_updates.gd":
+	var checks := 0
+
+	func check_and_prompt(_clear_session_dismissals: bool = false) -> void:
+		checks += 1
+
+
+func test_011_first_start_asks_the_data_question_before_updates() -> void:
+	var updates := CountingUpdates.new()
+	var question: ConfirmationDialog = load("res://scenes/views/data_collection_prompt.tscn").instantiate()
+	question.visible = true
+	updates.check_after_question(question)
+	assert_eq(updates.checks, 0, "no update window while the question is open")
+	assert_true(question.is_connected("consent_given", updates._on_question_answered), "both answers start the check")
+	question.free()
+	updates.free()
+
+
+func test_011_updates_are_checked_at_once_when_nothing_is_asked() -> void:
+	var updates := CountingUpdates.new()
+	updates.check_after_question(null)
+	assert_eq(updates.checks, 1)
+	updates.free()
+
+
+func test_011_cli_without_start_right_is_repaired() -> void:
+	if OS.get_name() == "Windows":
+		assert_eq(HubCli.cli_without_start_right(), "", "Windows has no such right")
+		return
+	var before: String = HubCli.cli_path
+	var path := ProjectSettings.globalize_path("user://repair_test/blazium-cli")
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string("#!/bin/sh\n")
+	file.close()
+	HubCli.cli_path = path
+	FileAccess.set_unix_permissions(path, FileAccess.UNIX_READ_OWNER | FileAccess.UNIX_WRITE_OWNER)
+	assert_eq(HubCli.cli_without_start_right(), path, "found")
+	assert_true(HubUpdates.repair_body(path).contains("sudo chmod 755 " + path), "command for the terminal")
+	assert_true(await HubCli.repair_start_right_async(path), "repaired")
+	assert_eq(HubCli.cli_without_start_right(), "", "starts again")
+	HubCli.cli_path = before
+	DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(path.get_base_dir())

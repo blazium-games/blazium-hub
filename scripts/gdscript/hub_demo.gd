@@ -354,6 +354,25 @@ func _game_endpoint(game_uid: String, tail: String) -> Dictionary:
 				{"event_name": "level_complete", "fields": ["level", "time", "deaths"]},
 				{"event_name": "purchase", "fields": ["sku", "price"]},
 			])
+		"analytics/economy":
+			return _ok({
+				"game_uid": game_uid,
+				"timezone": "UTC",
+				"payout_warning": "Informational economy telemetry only. Never use these figures to calculate or issue real-money payouts.",
+				"warnings": [{
+					"currency": "gold",
+					"severity": "critical",
+					"kind": "inflation_spike",
+					"build_id": "b-0151",
+					"previous_build_id": "b-0149",
+					"message": "gold net difference surged from +1200/day on build b-0149 to +14000/day on build b-0151. Check for a currency exploit or reward bug.",
+				}],
+				"currencies": [
+					{"currency": "gold", "display_name": "Gold Coins", "earned": 142800, "spent": 94200, "net_difference": 48600, "avg_balance": 418.5, "source": "server", "source_label": "Server-verified", "server_verified": true, "spelling_hint": null},
+					{"currency": "gems", "display_name": "Starlight Gems", "earned": 3420, "spent": 2690, "net_difference": 730, "avg_balance": 34.2, "source": "player_reported", "source_label": "Reported by player game", "server_verified": false, "spelling_hint": null},
+					{"currency": "gld", "earned": 1400, "spent": 0, "net_difference": 1400, "avg_balance": null, "source": "player_reported", "source_label": "Reported by player game", "server_verified": false, "spelling_hint": {"suggested_currency": "gold", "reason": "typo", "distance": 1, "message": "Possible misspelling of \"gold\" — kept separate and not merged."}},
+				],
+			})
 		"achievements":
 			return _ok([
 				{"name": "First Blood", "unlocked_by": "72%"},

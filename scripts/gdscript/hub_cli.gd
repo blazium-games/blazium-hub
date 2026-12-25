@@ -206,6 +206,34 @@ func resolve_cli() -> String:
 	return ""
 
 
+## Path of the installed CLI when it lacks the right to start, else "". CLI updates up to
+## 0.1.42 could leave it like that on Linux.
+func cli_without_start_right() -> String:
+	if OS.get_name() == "Windows":
+		return ""
+	var path := resolve_cli()
+	if not path.is_absolute_path() or not FileAccess.file_exists(path):
+		return ""
+	return "" if _may_start(path) else path
+
+
+func _may_start(path: String) -> bool:
+	var any_start_right := FileAccess.UNIX_EXECUTE_OWNER | FileAccess.UNIX_EXECUTE_GROUP | FileAccess.UNIX_EXECUTE_OTHER
+	return (FileAccess.get_unix_permissions(path) & any_start_right) != 0
+
+
+## Gives the CLI its normal rights (755). Needs the password only if the file belongs to root.
+func repair_start_right_async(path: String) -> bool:
+	var normal := FileAccess.UNIX_READ_OWNER | FileAccess.UNIX_WRITE_OWNER | FileAccess.UNIX_EXECUTE_OWNER \
+			| FileAccess.UNIX_READ_GROUP | FileAccess.UNIX_EXECUTE_GROUP \
+			| FileAccess.UNIX_READ_OTHER | FileAccess.UNIX_EXECUTE_OTHER
+	if FileAccess.set_unix_permissions(path, normal) != OK:
+		var pid := OS.create_process("pkexec", PackedStringArray(["chmod", "755", path]))
+		while pid > 0 and OS.is_process_running(pid):
+			await get_tree().create_timer(0.2).timeout
+	return _may_start(path)
+
+
 ## Find the last top-level JSON object/array in mixed stdout+stderr text.
 func extract_last_json_text(text: String) -> String:
 	var s := text.strip_edges()
