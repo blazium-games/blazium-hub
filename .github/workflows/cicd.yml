@@ -14,10 +14,11 @@ on:
 
 concurrency:
   group: hub-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: write
+  actions: read
 
 env:
   # Oldest still-supported GitHub-hosted images (not *-latest).
@@ -32,37 +33,20 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Test nightly resolver
+      - name: Test CI helpers
         working-directory: ci
         run: python3 -m unittest discover -v
 
-      - name: Download Blazium editor (nightly on blazium_4.8, with Autowork + Luau)
+      - name: Download the published Blazium editor (blazium_4.8, with Autowork + Luau)
         id: editor
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          ENGINE_OUT="$(python3 ci/resolve_nightly_engine.py --fallback ci/BLAZIUM_REF)"
-          echo "$ENGINE_OUT"
-          SHA="$(printf '%s\n' "$ENGINE_OUT" | sed -n 's/^ref=//p')"
-          test -n "$SHA"
-          STATUS="$(curl -fsSL \
-            -H "Authorization: Bearer ${GH_TOKEN}" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/blazium-games/blazium/compare/${SHA}...blazium_4.8" \
-            | jq -r '.status // empty')"
-          case "$STATUS" in
-            ahead|identical)
-              echo "nightly engine ${SHA} is contained in blazium_4.8"
-              ;;
-            *)
-              echo "nightly engine ${SHA} is not an ancestor of blazium_4.8 (status=${STATUS:-missing}); using the published nightly editor for Autowork only. Engine builds stay on blazium_4.8."
-              ;;
-          esac
-          RESOLVED="$(python3 ci/resolve_nightly_editor.py --github-output "$GITHUB_OUTPUT")"
+          RESOLVED="$(GITHUB_OUTPUT="" python3 ci/resolve_engine_build.py)"
           echo "$RESOLVED"
           VER="$(printf '%s\n' "$RESOLVED" | sed -n 's/^version=//p')"
-          ZIP_URL="$(printf '%s\n' "$RESOLVED" | sed -n 's/^zip_url=//p')"
+          ZIP_URL="$(printf '%s\n' "$RESOLVED" | sed -n 's/^linux_url=//p')"
           test -n "$VER"
           test -n "$ZIP_URL"
           mkdir -p .ci/editor
@@ -102,6 +86,8 @@ jobs:
       - name: Run Autowork (GDScript + Luau)
         run: |
           set -euo pipefail
+          # Without an import the class names and fonts are missing and whole suites do not load.
+          "${{ steps.editor.outputs.bin }}" --headless --path "$GITHUB_WORKSPACE" --import
           "${{ steps.editor.outputs.bin }}" --headless --path "$GITHUB_WORKSPACE" -s run_tests.gd
 
   resolve-engine:
@@ -110,9 +96,10 @@ jobs:
     runs-on: ubuntu-22.04
     outputs:
       version: ${{ steps.hubver.outputs.version }}
-      blazium_ref: ${{ steps.ref.outputs.ref }}
       blazium_sha: ${{ steps.ref.outputs.sha }}
-      nightly_version: ${{ steps.ref.outputs.nightly_version }}
+      editor_version: ${{ steps.ref.outputs.version }}
+      editor_linux_url: ${{ steps.ref.outputs.linux_url }}
+      editor_windows_url: ${{ steps.ref.outputs.windows_url }}
       enc_key_hash: ${{ steps.enc.outputs.hash }}
     steps:
       - uses: actions/checkout@v5
@@ -195,39 +182,12 @@ jobs:
           # Workspace only; local-dev VERSION in git stays as a default.
           printf '%s\n' "$V" > VERSION
 
-      - name: Resolve blazium_4.8
+      - name: Pick the newest published blazium_4.8 engine
         id: ref
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          # Build from the newest published nightly, not the raw branch tip: nightlies
-          # have passed the engine's own CI, and the tip can be broken between them.
-          TIP="$(git ls-remote https://github.com/blazium-games/blazium.git refs/heads/blazium_4.8 | awk '{print $1}')"
-          test -n "$TIP"
-          NIGHTLY_OUT="$(python3 ci/resolve_nightly_engine.py --fallback ci/BLAZIUM_REF)"
-          NIGHTLY="$(printf '%s\n' "$NIGHTLY_OUT" | sed -n 's/^ref=//p')"
-          NIGHTLY_VER="$(printf '%s\n' "$NIGHTLY_OUT" | sed -n 's/^nightly_version=//p')"
-          SHA="$TIP"
-          USED_VER=""
-          if [ -n "$NIGHTLY" ]; then
-            STATUS="$(curl -fsSL \
-              -H "Authorization: Bearer ${GH_TOKEN}" \
-              -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/blazium-games/blazium/compare/${NIGHTLY}...blazium_4.8" \
-              | jq -r '.status // empty')" || STATUS=""
-            case "$STATUS" in
-              ahead|identical)
-                SHA="$NIGHTLY"
-                if [ "$NIGHTLY_VER" != "unknown" ]; then USED_VER="$NIGHTLY_VER"; fi
-                ;;
-              *) echo "nightly ${NIGHTLY} is not on blazium_4.8 (status=${STATUS:-missing}); building the branch tip" ;;
-            esac
-          fi
-          echo "ref=blazium_4.8" >> "$GITHUB_OUTPUT"
-          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
-          echo "nightly_version=$USED_VER" >> "$GITHUB_OUTPUT"
-          echo "blazium_4.8 ${SHA} (nightly ${USED_VER:-none})"
+        # Not the raw branch tip: published builds have passed the engine's own CI.
+        run: python3 ci/resolve_engine_build.py
 
       - name: Encryption key fingerprint
         id: enc
@@ -322,6 +282,8 @@ jobs:
           echo "Binary cache key: $KEY"
 
       - name: Restore binary cache
+        # The cache deliberately contains no private symbols.
+        if: matrix.target == 'editor'
         id: bin-cache
         uses: actions/cache@v5
         with:
@@ -461,7 +423,7 @@ jobs:
           echo "Encryption key materialized for template_release (file only; not GITHUB_ENV)"
 
       - name: ccache
-        if: steps.bin-cache.outputs.cache-hit != 'true'
+        if: matrix.target == 'editor' && steps.bin-cache.outputs.cache-hit != 'true'
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           key: ${{ steps.cachekey.outputs.key }}-ccache
@@ -522,6 +484,14 @@ jobs:
           fi
           ls -lh bin/ || true
 
+      - name: Verify and seal native runtime symbols before export
+        if: matrix.target == 'template_release'
+        uses: blazium-games/ci_cd/.github/actions/official-symbols@26766f46f58cf9cac1cc283aac467d9512a2bbbb
+        with:
+          binary: .ci/engine/bin
+          name: native-symbols-${{ matrix.platform }}-${{ matrix.arch }}
+          recipient: ${{ vars.SYMBOL_RECIPIENT_CERT }}
+
       - name: Stage binary
         if: steps.bin-cache.outputs.cache-hit != 'true'
         run: |
@@ -577,6 +547,7 @@ jobs:
         run: rm -f production.env .ci/script_aes256.key
 
   export-linux:
+    environment: production
     if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') }}
     needs: [resolve-engine, build-engine]
     runs-on: ubuntu-22.04
@@ -604,21 +575,18 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p .ci/out/linux
-          # Export with the published nightly editor of the same engine commit when there
-          # is one: Hub-flag editor builds crash on --import (message queue flood), while
-          # the nightly editor imports and packs the Hub cleanly for the Hub templates.
-          NV="${{ needs.resolve-engine.outputs.nightly_version }}"
-          if [ -n "$NV" ]; then
-            curl -fsSL "https://cdn.blazium.app/nightly/${NV}/BlaziumEditor_v${NV}_linux.x86_64.zip" -o .ci/out/nightly-editor.zip
-            mkdir -p .ci/out/nightly-editor
-            python3 -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" .ci/out/nightly-editor.zip .ci/out/nightly-editor
-            BIN="$(find .ci/out/nightly-editor -type f -name '*linux.x86_64' ! -name '*.console*' | head -n1)"
-            test -n "$BIN"
-            cp "$BIN" .ci/out/linux/editor
-            echo "Exporting with nightly ${NV} editor"
-          else
-            cp .ci/out/linux-editor/editor .ci/out/linux/editor
-          fi
+          # Export with the published editor of the same engine commit: Hub-flag editor
+          # builds crash on --import (message queue flood), while the published editor
+          # imports and packs the Hub cleanly for the Hub templates.
+          EDITOR_URL="${{ needs.resolve-engine.outputs.editor_linux_url }}"
+          test -n "$EDITOR_URL"
+          curl -fsSL "$EDITOR_URL" -o .ci/out/published-editor.zip
+          mkdir -p .ci/out/published-editor
+          python3 -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" .ci/out/published-editor.zip .ci/out/published-editor
+          BIN="$(find .ci/out/published-editor -type f -name '*linux.x86_64' ! -name '*.console*' | head -n1)"
+          test -n "$BIN"
+          cp "$BIN" .ci/out/linux/editor
+          echo "Exporting with the published ${{ needs.resolve-engine.outputs.editor_version }} editor"
           cp .ci/out/linux-template/template_release .ci/out/linux/template_release
           chmod +x .ci/out/linux/editor .ci/out/linux/template_release
           ls -lh .ci/out/linux/
@@ -704,6 +672,34 @@ jobs:
           echo "### Hub Linux ${ARCH}" >> "$GITHUB_STEP_SUMMARY"
           du -h "$OUT" >> "$GITHUB_STEP_SUMMARY"
           "$OUT" --headless --self-test --quit
+
+      - name: Fetch pinned release verifier
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: blazium-games/ci_cd
+          ref: 26766f46f58cf9cac1cc283aac467d9512a2bbbb
+          path: .ci/symbol-tools
+          persist-credentials: false
+          sparse-checkout: .github/actions/official-symbols
+
+      - name: Download native-symbols-linuxbsd-${{ matrix.arch }} for release validation
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: native-symbols-linuxbsd-${{ matrix.arch }}
+          path: private-symbols
+
+      - name: Verify the final Hub image before packaging
+        env:
+          SYMBOL_UNWRAP_KEY: ${{ secrets.SYMBOL_UNWRAP_KEY }}
+        run: python3 .ci/symbol-tools/.github/actions/official-symbols/official_symbols.py check --binary "build/linux/blazium-hub.${{ matrix.arch }}" --bundles private-symbols
+
+      - name: Retain the shipped executable for store verification
+        uses: actions/upload-artifact@v7
+        with:
+          name: hub-image-linux-${{ matrix.arch }}
+          path: build/linux/blazium-hub.${{ matrix.arch }}
+          retention-days: 14
+          if-no-files-found: error
 
       - name: Fetch matching-arch blazium-cli + crash_reporter + stage package tree
         run: |
@@ -860,20 +856,17 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p .ci/out/windows
-          # Same as Linux: prefer the published nightly editor of the pinned engine commit.
-          NV="${{ needs.resolve-engine.outputs.nightly_version }}"
-          if [ -n "$NV" ]; then
-            curl -fsSL "https://cdn.blazium.app/nightly/${NV}/BlaziumEditor_v${NV}_windows.64bit.zip" -o .ci/out/nightly-editor.zip
-            mkdir -p .ci/out/nightly-editor
-            python -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" .ci/out/nightly-editor.zip .ci/out/nightly-editor
-            # The .console.exe is only a small launcher; use the real editor binary.
-            BIN="$(find .ci/out/nightly-editor -type f -name '*windows.64bit.exe' ! -name '*.console.exe' | head -n1)"
-            test -n "$BIN"
-            cp "$BIN" .ci/out/windows/editor.exe
-            echo "Exporting with nightly ${NV} editor"
-          else
-            cp .ci/out/windows-editor/editor.exe .ci/out/windows/editor.exe
-          fi
+          # Same as Linux: use the published editor of the same engine commit.
+          EDITOR_URL="${{ needs.resolve-engine.outputs.editor_windows_url }}"
+          test -n "$EDITOR_URL"
+          curl -fsSL "$EDITOR_URL" -o .ci/out/published-editor.zip
+          mkdir -p .ci/out/published-editor
+          python -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" .ci/out/published-editor.zip .ci/out/published-editor
+          # The .console.exe is only a small launcher; use the real editor binary.
+          BIN="$(find .ci/out/published-editor -type f -name '*windows.64bit.exe' ! -name '*.console.exe' | head -n1)"
+          test -n "$BIN"
+          cp "$BIN" .ci/out/windows/editor.exe
+          echo "Exporting with the published ${{ needs.resolve-engine.outputs.editor_version }} editor"
           cp .ci/out/windows-template/template_release.exe .ci/out/windows/template_release.exe
           ls -lh .ci/out/windows/
           test "$(stat -c%s .ci/out/windows/editor.exe)" -ge 10485760
@@ -1023,6 +1016,7 @@ jobs:
         run: rm -f production.env .ci/export_encryption.key
 
   sign-windows-binaries:
+    environment: production
     if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') }}
     needs: [resolve-engine, validate]
     runs-on: ubuntu-22.04
@@ -1052,7 +1046,6 @@ jobs:
 
       - uses: bioblaze/sslcom-code-signer@v6
         name: Sign BlaziumHub.exe
-        continue-on-error: true
         with:
           command: sign
           username: ${{ secrets.ES_USERNAME }}
@@ -1066,16 +1059,40 @@ jobs:
       - name: Replace Hub exe with signed binary
         run: |
           set -euo pipefail
-          if [ -f signed/Hub/BlaziumHub.exe ]; then
-            cp -f signed/Hub/BlaziumHub.exe build/package/windows/Hub/BlaziumHub.exe
-          else
-            echo "signing missing for BlaziumHub.exe; keeping unsigned binary" >&2
-            test -f build/package/windows/Hub/BlaziumHub.exe
-          fi
+          test -s signed/Hub/BlaziumHub.exe
+          cp -f signed/Hub/BlaziumHub.exe build/package/windows/Hub/BlaziumHub.exe
           test "$(stat -c%s build/package/windows/Hub/BlaziumHub.exe)" -ge 1048576
           test "$(stat -c%s build/package/windows/blazium-cli.exe)" -ge 1048576
           test "$(stat -c%s build/package/windows/Hub/crash_reporter.exe)" -ge 1048576
           ls -lh build/package/windows/ build/package/windows/Hub/
+
+      - name: Fetch pinned release verifier
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: blazium-games/ci_cd
+          ref: 26766f46f58cf9cac1cc283aac467d9512a2bbbb
+          path: .ci/symbol-tools
+          persist-credentials: false
+          sparse-checkout: .github/actions/official-symbols
+
+      - name: Download native-symbols-windows-${{ matrix.arch }} for release validation
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: native-symbols-windows-${{ matrix.arch }}
+          path: private-symbols
+
+      - name: Verify the final Hub image before packaging
+        env:
+          SYMBOL_UNWRAP_KEY: ${{ secrets.SYMBOL_UNWRAP_KEY }}
+        run: python3 .ci/symbol-tools/.github/actions/official-symbols/official_symbols.py check --binary "build/package/windows/Hub/BlaziumHub.exe" --bundles private-symbols
+
+      - name: Retain the shipped executable for store verification
+        uses: actions/upload-artifact@v7
+        with:
+          name: hub-image-windows-${{ matrix.arch }}
+          path: build/package/windows/Hub/BlaziumHub.exe
+          retention-days: 14
+          if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
         with:
@@ -1098,6 +1115,12 @@ jobs:
         with:
           name: windows-package-signed-bins-${{ matrix.arch }}
           path: build/package/windows
+
+      - name: Verify the signed Hub executable before packaging
+        shell: pwsh
+        run: |
+          $signature = Get-AuthenticodeSignature -LiteralPath "build/package/windows/Hub/BlaziumHub.exe"
+          if ($signature.Status -ne 'Valid') { throw "Hub signature verification failed" }
 
       - name: Install Inno Setup + ImageMagick
         shell: powershell
@@ -1195,7 +1218,6 @@ jobs:
 
       - uses: bioblaze/sslcom-code-signer@v6
         name: Sign installer
-        continue-on-error: true
         with:
           command: sign
           username: ${{ secrets.ES_USERNAME }}
@@ -1212,11 +1234,7 @@ jobs:
           VER="${{ needs.resolve-engine.outputs.version }}"
           NAME="${{ steps.setup.outputs.name }}"
           SIGNED="signed/setup/${NAME}"
-          if [ ! -f "$SIGNED" ]; then
-            echo "installer signing failed; keeping unsigned setup" >&2
-            cp "$SETUP" "$SIGNED"
-          fi
-          test -f "$SIGNED"
+          test -s "$SIGNED"
           test "$(stat -c%s "$SIGNED")" -ge 1048576
           mkdir -p "upload/windows/${VER}"
           cp "$SIGNED" "upload/windows/${VER}/"
@@ -1258,6 +1276,12 @@ jobs:
           echo "path=$SETUP" >> "$GITHUB_OUTPUT"
           ls -lh "upload/windows/${VER}/"
 
+      - name: Verify the final installer signature before publishing
+        shell: pwsh
+        run: |
+          $signature = Get-AuthenticodeSignature -LiteralPath $env:SETUP_PATH
+          if ($signature.Status -ne 'Valid') { throw "Installer signature verification failed" }
+
       - name: Install/uninstall smoke (custom DIR)
         shell: powershell
         run: |
@@ -1265,7 +1289,7 @@ jobs:
 
   publish:
     if: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') }}
-    needs: [resolve-engine, publish-windows, sign-linux]
+    needs: [resolve-engine, publish-windows, sign-linux, publish-blazium-games]
     runs-on: ubuntu-22.04
     outputs:
       version: ${{ needs.resolve-engine.outputs.version }}
@@ -1491,10 +1515,12 @@ jobs:
 
   publish-blazium-games:
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-    needs: [publish, github-release]
+    needs: [resolve-engine, sign-linux, publish-windows]
+    permissions:
+      actions: read
+      contents: read
     uses: ./.github/workflows/publish-store.yml
     with:
-      version: ${{ needs.publish.outputs.version }}
-    secrets:
-      BLAZIUM_ACCESS_TOKEN: ${{ secrets.BLAZIUM_ACCESS_TOKEN }}
-      BLAZIUM_SECRET_KEY: ${{ secrets.BLAZIUM_SECRET_KEY }}
+      version: ${{ needs.resolve-engine.outputs.version }}
+    # Lets the called job read SYMBOL_UNWRAP_KEY from its own production environment.
+    secrets: inherit

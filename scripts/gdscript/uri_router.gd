@@ -70,6 +70,5 @@ func show_hub() -> void:
 		win.mode = Window.MODE_WINDOWED
 		win.grab_focus()
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-	var tree := get_tree()
-	if tree:
-		tree.set_auto_accept_quit(false)
+	if is_inside_tree():
+		get_tree().set_auto_accept_quit(false)

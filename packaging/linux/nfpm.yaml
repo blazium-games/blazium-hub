@@ -51,6 +51,7 @@ contents:
   - src: ../../assets/icons/icon.svg
     dst: /usr/share/icons/hicolor/scalable/apps/blazium-hub.svg
 scripts:
+  preinstall: preinst
   postinstall: postinst
   preremove: prerm
   postremove: postrm

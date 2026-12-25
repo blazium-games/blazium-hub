@@ -152,7 +152,7 @@ func _build_ui() -> void:
 
 	bg_tab.add_child(_step_label("Recent builds"))
 	var hist_hint := Label.new()
-	hist_hint.text = "Pick a build to put it live on the channel above, or roll the channel back to its previous build."
+	hist_hint.text = "Pick a build to put it live on the channel above, or roll the main app's channel back to its previous build."
 	hist_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hist_hint.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
 	bg_tab.add_child(hist_hint)
@@ -168,7 +168,7 @@ func _build_ui() -> void:
 	release_row.add_child(_promote_btn)
 	var rollback_btn := Button.new()
 	rollback_btn.text = "Roll back channel"
-	rollback_btn.tooltip_text = "Put the channel's previous build back live"
+	rollback_btn.tooltip_text = "Put the main app's previous build back live. Roll back a demo or another app on the Builds page of the website."
 	rollback_btn.pressed.connect(_on_rollback_channel)
 	release_row.add_child(rollback_btn)
 	bg_tab.add_child(release_row)
@@ -450,16 +450,21 @@ func _on_promote_selected() -> void:
 	_status_label.text = "Promoted %s to %s." % [build_id, ch] if bool(res.get("ok", false)) else ("Promote failed: %s" % str(res.get("error", "")))
 
 
+## The empty app is the main app. Without app the service refuses to roll back a channel that several apps use.
+static func rollback_path(game_uid: String, channel: String) -> String:
+	return "/private/games/%s/channels/%s/rollback?app=" % [game_uid, channel]
+
+
 func _on_rollback_channel() -> void:
 	if _selected_game_uid.is_empty():
 		return
 	var ch := _channel_option.get_item_text(_channel_option.selected)
 	var res: Dictionary = await HubSession.api_request_async(
 		HTTPClient.METHOD_POST,
-		"/private/games/%s/channels/%s/rollback" % [_selected_game_uid, ch],
+		rollback_path(_selected_game_uid, ch),
 		{}
 	)
-	_status_label.text = "Rolled back channel %s." % ch if bool(res.get("ok", false)) else ("Rollback failed: %s" % str(res.get("error", "")))
+	_status_label.text = "Rolled back the main app on channel %s." % ch if bool(res.get("ok", false)) else ("Rollback failed: %s" % str(res.get("error", "")))
 
 
 func _run_deploy_cli(args: Array, target_log: TextEdit) -> void:
