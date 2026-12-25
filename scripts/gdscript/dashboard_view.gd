@@ -631,6 +631,11 @@ static func economy_web_url(game_uid: String) -> String:
 	return "https://blazium.games/edit/%s/analytics/economy" % game_uid.uri_encode()
 
 
+## JSON numbers arrive as floats: 1200.0 is shown as 1200, 1.5 stays 1.5.
+static func economy_number(value: Variant) -> String:
+	return ("%.2f" % float(value)).trim_suffix("0").trim_suffix("0").trim_suffix(".")
+
+
 static func economy_rows_from(report: Variant) -> Array:
 	if typeof(report) != TYPE_DICTIONARY:
 		return []
@@ -646,13 +651,13 @@ static func economy_rows_from(report: Variant) -> Array:
 		if typeof(hint_val) == TYPE_DICTIONARY:
 			hint_text = str(hint_val.get("message", ""))
 		var avg_val: Variant = c.get("avg_balance", null)
-		var avg_text := "—" if avg_val == null else str(avg_val)
+		var avg_text := "—" if avg_val == null else economy_number(avg_val)
 		var net := float(c.get("net_difference", 0))
-		var net_text := ("+" if net > 0.0 else "") + str(c.get("net_difference", 0))
+		var net_text := ("+" if net > 0.0 else "") + economy_number(net)
 		rows.append({
 			"currency": label,
-			"earned": str(c.get("earned", 0)),
-			"spent": str(c.get("spent", 0)),
+			"earned": economy_number(c.get("earned", 0)),
+			"spent": economy_number(c.get("spent", 0)),
 			"net": net_text,
 			"avg_balance": avg_text,
 			"source_label": str(c.get("source_label", "Reported by player game")),
@@ -674,6 +679,7 @@ static func economy_alert_text(report: Variant) -> String:
 	if not note.is_empty():
 		parts.append(note)
 	return "\n".join(parts)
+
 
 const KEY_LABELS := {
 	"daily_active_users": "Daily active players",
