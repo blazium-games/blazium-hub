@@ -5,7 +5,15 @@ set -euo pipefail
 DEB="${1:?usage: smoke_install_linux.sh <path-to.deb>}"
 test -f "$DEB"
 
-echo "=== Install $DEB ==="
+# Up to 0.1.43 the installed version deleted the new files during an upgrade.
+echo "=== Install 0.1.43, to upgrade from it ==="
+OLD="$(mktemp -d)/blazium-hub_0.1.43_amd64.deb"
+curl -fsSL --retry 3 https://cdn.blazium.app/hub/linux/0.1.43/blazium-hub_0.1.43_amd64.deb -o "$OLD"
+sudo dpkg -i "$OLD" || sudo apt-get install -f -y
+test -x /opt/blazium/engine/blazium-hub
+
+echo "=== Upgrade to $DEB, then install it once more ==="
+sudo dpkg -i "$DEB"
 sudo dpkg -i "$DEB" || sudo apt-get install -f -y
 
 echo "=== Assert install layout ==="

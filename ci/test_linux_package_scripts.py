@@ -35,6 +35,7 @@ class PackageScriptsTest(unittest.TestCase):
             self.write_program(root / "stub" / command, stub)
         for program in ("blazium-cli", "blazium-hub"):
             self.write_program(root / "opt/blazium/bin" / program, stub)
+        self.root = root
         env = {k: v for k, v in os.environ.items() if not k.startswith("BLAZIUM_")}
         # postrm deletes a file under HOME.
         env.pop("SUDO_USER", None)
@@ -68,6 +69,35 @@ class PackageScriptsTest(unittest.TestCase):
             with self.subTest(script=name, arg=arg):
                 calls = self.run_script(name, arg)
                 self.assert_no_network(calls)
+
+    def test_upgrade_keeps_the_new_files(self) -> None:
+        self.run_script("postrm", "upgrade", "9.9.9")
+        self.assertTrue((self.root / "opt/blazium/bin/blazium-hub").exists())
+        self.run_script("postrm", "remove")
+        self.assertFalse((self.root / "opt/blazium/bin/blazium-hub").exists())
+
+    def test_upgrade_stops_the_old_postrm(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            info = Path(folder) / "info"
+            info.mkdir()
+            old, kept = info / "blazium-hub.postrm", Path(folder) / "kept"
+            script = f'#!/bin/sh\nset -e\nrm -f "{kept.as_posix()}"\n'
+            self.write_program(old, script)
+            kept.touch()
+            env = {**os.environ, "DPKG_ADMINDIR": Path(folder).as_posix()}
+
+            def run(path: Path, *args: str) -> None:
+                subprocess.run([SH, path.as_posix(), *args], env=env, check=True, timeout=60)
+
+            run(LINUX / "preinst", "install")
+            self.assertEqual(old.read_text(encoding="utf-8"), script)
+            run(LINUX / "preinst", "upgrade", "0.1.43")
+            run(LINUX / "preinst", "upgrade", "0.1.43")
+            self.assertEqual(old.read_text(encoding="utf-8").count("exit 0"), 1)
+            run(old, "upgrade", "0.1.44")
+            self.assertTrue(kept.exists())
+            run(old, "remove")
+            self.assertFalse(kept.exists())
 
 
 if __name__ == "__main__":
