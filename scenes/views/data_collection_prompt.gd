@@ -1,6 +1,6 @@
 extends ConfirmationDialog
 
-signal consent_given(enabled: bool, anonymous: bool)
+signal consent_given(enabled: bool, anonymous: bool, crash_reports: bool)
 
 const MAX_WIDTH := 620
 const MAX_HEIGHT := 460
@@ -20,6 +20,7 @@ const COLLECTED_DATA: Array = [
 @onready var scroll: ScrollContainer = %CollectedScroll
 @onready var list_box: VBoxContainer = %CollectedList
 @onready var anonymous_checkbox: CheckBox = %AnonymousCheckbox
+@onready var crash_checkbox: CheckBox = %CrashCheckbox
 
 
 func _ready() -> void:
@@ -60,10 +61,10 @@ func _build_list() -> void:
 
 
 func _on_allow() -> void:
-	consent_given.emit(true, anonymous_checkbox.button_pressed)
+	consent_given.emit(true, anonymous_checkbox.button_pressed, crash_checkbox.button_pressed)
 	queue_free()
 
 
 func _on_decline() -> void:
-	consent_given.emit(false, anonymous_checkbox.button_pressed)
+	consent_given.emit(false, anonymous_checkbox.button_pressed, false)
 	queue_free()

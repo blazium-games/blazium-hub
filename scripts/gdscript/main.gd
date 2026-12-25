@@ -435,9 +435,10 @@ func _maybe_show_data_collection_prompt() -> void:
 	prompt.set_anonymous(HubSettings.data_collection_anonymous)
 
 
-func _on_data_collection_consent(enabled: bool, anonymous: bool) -> void:
+func _on_data_collection_consent(enabled: bool, anonymous: bool, crash_reports: bool) -> void:
 	HubSettings.set_data_collection_enabled(enabled)
 	HubSettings.set_data_collection_anonymous(anonymous)
+	HubSettings.set_crash_reports_allowed(crash_reports)
 	if HubLog:
 		HubLog.append("Data collection %s" % ("enabled" if enabled else "disabled"))
 		if enabled:

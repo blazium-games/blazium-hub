@@ -51,3 +51,10 @@ layout_mode = 2
 button_pressed = true
 text = "Keep my data anonymous"
 flat = true
+
+[node name="CrashCheckbox" type="CheckBox" parent="MainVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "If the Hub crashes, open a window where I decide whether to send a crash report"
+autowrap_mode = 3
+flat = true

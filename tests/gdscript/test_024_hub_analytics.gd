@@ -13,7 +13,6 @@ func test_024_module_follows_the_answer() -> void:
 	var before := [HubSettings.data_collection_decided, HubSettings.data_collection_enabled]
 	HubSettings.set_data_collection_enabled(true)
 	assert_true(bool(ProjectSettings.get_setting("application/analytics/enabled")), "yes turns the module on")
-	assert_true(bool(ProjectSettings.get_setting("application/crash_reporter/enabled")), "yes turns crash reports on")
 	HubSettings.set_data_collection_enabled(false)
 	assert_false(bool(ProjectSettings.get_setting("application/analytics/enabled")), "no turns the module off")
 	assert_false(bool(ProjectSettings.get_setting("application/crash_reporter/enabled")), "no turns crash reports off")
@@ -102,3 +101,19 @@ func test_024_answers_in_words() -> void:
 
 func test_024_addons_list_has_no_missing_helpers() -> void:
 	assert_false(FileAccess.get_file_as_string("res://scripts/gdscript/addons_view.gd").contains("blazium_analytics_helpers"), "the add-on does not exist yet")
+
+
+func test_024_crash_reports_need_their_own_answer() -> void:
+	var before := [HubSettings.data_collection_decided, HubSettings.data_collection_enabled, HubSettings.crash_reports_allowed]
+	HubSettings.crash_reports_allowed = false
+	HubSettings.set_data_collection_enabled(true)
+	assert_false(bool(ProjectSettings.get_setting("application/crash_reporter/enabled")), "usage statistics alone never allow crash reports")
+	HubSettings.set_crash_reports_allowed(true)
+	assert_true(bool(ProjectSettings.get_setting("application/crash_reporter/enabled")))
+	HubSettings.crash_reports_allowed = false
+	HubSettings.load_settings()
+	assert_true(HubSettings.crash_reports_allowed, "the answer is saved")
+	HubSettings.data_collection_decided = before[0]
+	HubSettings.data_collection_enabled = before[1]
+	HubSettings.crash_reports_allowed = before[2]
+	HubSettings.save_settings()

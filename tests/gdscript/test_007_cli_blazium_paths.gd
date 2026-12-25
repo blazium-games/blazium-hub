@@ -98,7 +98,7 @@ func test_007_packaging_shims_exist() -> void:
 	assert_true(iss.contains("InstallKind"), "records InstallKind in registry")
 	assert_true(iss.contains("/INSTALLTOOLCHAIN"), "silent toolchain opt-in")
 	assert_true(iss.contains("/NOANALYTICS"), "silent analytics opt-out")
-	assert_true(iss.contains("Send anonymous crash reports and usage statistics to help improve Blazium"), "analytics task caption")
+	assert_true(iss.contains("Send anonymous usage statistics to help improve Blazium"), "analytics task caption")
 	assert_true(iss.contains("hub_installed"), "posts hub_installed")
 	assert_true(iss.contains("hub_upgraded"), "posts hub_upgraded")
 	assert_true(iss.contains("WinHttp.WinHttpRequest.5.1"), "WinHTTP install analytics")

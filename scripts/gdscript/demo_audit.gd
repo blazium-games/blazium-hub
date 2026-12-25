@@ -454,10 +454,10 @@ func _settings_behaviour() -> void:
 	var orig := dc.button_pressed
 	dc.button_pressed = false
 	await _frames(2)
-	_check(anon.disabled and not anon.tooltip_text.is_empty(), "Settings: \"anonymous\" is off and says why while crash reports are off")
+	_check(anon.disabled and not anon.tooltip_text.is_empty(), "Settings: \"anonymous\" is off and says why while usage statistics are off")
 	dc.button_pressed = true
 	await _frames(2)
-	_check(not anon.disabled, "Settings: turning crash reports on enables \"anonymous\"")
+	_check(not anon.disabled, "Settings: turning usage statistics on enables \"anonymous\"")
 	dc.button_pressed = orig
 
 

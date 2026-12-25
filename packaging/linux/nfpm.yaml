@@ -24,6 +24,10 @@ contents:
     dst: /opt/blazium/bin/crash_reporter
     file_info:
       mode: 0755
+  # The engine looks for the reporter beside the program.
+  - src: /opt/blazium/bin/crash_reporter
+    dst: /opt/blazium/engine/crash_reporter
+    type: symlink
   - src: ../../build/package/linux/bin/crash_reporter.version
     dst: /opt/blazium/bin/crash_reporter.version
     file_info:
