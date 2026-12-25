@@ -486,7 +486,7 @@ jobs:
 
       - name: Verify and seal native runtime symbols before export
         if: matrix.target == 'template_release'
-        uses: blazium-games/ci_cd/.github/actions/official-symbols@4e32dd6eb60b330951c3c36d0bdf5bd0a0bca174
+        uses: blazium-games/ci_cd/.github/actions/official-symbols@26766f46f58cf9cac1cc283aac467d9512a2bbbb
         with:
           binary: .ci/engine/bin
           name: native-symbols-${{ matrix.platform }}-${{ matrix.arch }}
@@ -677,7 +677,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: blazium-games/ci_cd
-          ref: 4e32dd6eb60b330951c3c36d0bdf5bd0a0bca174
+          ref: 26766f46f58cf9cac1cc283aac467d9512a2bbbb
           path: .ci/symbol-tools
           persist-credentials: false
           sparse-checkout: .github/actions/official-symbols
@@ -1070,7 +1070,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: blazium-games/ci_cd
-          ref: 4e32dd6eb60b330951c3c36d0bdf5bd0a0bca174
+          ref: 26766f46f58cf9cac1cc283aac467d9512a2bbbb
           path: .ci/symbol-tools
           persist-credentials: false
           sparse-checkout: .github/actions/official-symbols

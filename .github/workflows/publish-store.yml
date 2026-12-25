@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Retry the latest signed release (version without v)"
+        description: "Version to retry, without v. Newer than or the same as the latest release"
         type: string
         required: true
       symbol_run_id:
@@ -57,7 +57,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: blazium-games/ci_cd
-          ref: 4e32dd6eb60b330951c3c36d0bdf5bd0a0bca174
+          ref: 26766f46f58cf9cac1cc283aac467d9512a2bbbb
           path: .ci/symbol-tools
           persist-credentials: false
           sparse-checkout: .github/actions/official-symbols
@@ -78,15 +78,8 @@ jobs:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.symbol_run_id || github.run_id }}
 
-      - name: Download all Hub installers
-        if: inputs.completed_builds == ''
-        uses: actions/download-artifact@v8
-        with:
-          pattern: '{linux-deb-signed-*,windows-installer-*}'
-          path: artifacts
-          merge-multiple: true
-
-      - name: Recover installers from the published release
+      # A retry takes the signed installers from the original run: the CDN and GitHub releases follow this job.
+      - name: Check the version to retry
         if: inputs.completed_builds != ''
         env:
           GH_TOKEN: ${{ github.token }}
@@ -94,11 +87,21 @@ jobs:
           set -euo pipefail
           [[ "$GITHUB_REF" == refs/heads/main ]]
           [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          [[ "$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" == "v$VER" ]]
+          LATEST="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          if [[ "$(printf '%s\n' "${LATEST#v}" "$VER" | sort -V | tail -n1)" != "$VER" ]]; then
+            echo "::error::$LATEST is already released, so $VER must not go to the stable channel"
+            exit 1
+          fi
           jq -e 'type == "object" and all(.[]; type == "string" and test("^[a-f0-9-]{36}$"))' <<<"$COMPLETED" >/dev/null
-          gh release download "v$VER" --repo "$GITHUB_REPOSITORY" --dir artifacts \
-            --pattern "BlaziumHub-Setup-$VER-x86_64.exe" --pattern "BlaziumHub-Setup-$VER-x86_32.exe" \
-            --pattern "blazium-hub_${VER}_amd64.deb" --pattern "blazium-hub_${VER}_i386.deb"
+
+      - name: Download all Hub installers
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: '{linux-deb-signed-*,windows-installer-*}'
+          path: artifacts
+          merge-multiple: true
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.symbol_run_id || github.run_id }}
 
       - name: Match every Hub image to its symbols before the first upload
         env:
@@ -176,7 +179,7 @@ jobs:
             echo "Verified telemetry build $build_id for $os/$arch on stable"
           }
 
-          upload_one windows x86_64 "$(find artifacts -type f -name 'BlaziumHub-Setup-*-x86_64.exe' | head -n1 || true)"
-          upload_one windows x86 "$(find artifacts -type f -name 'BlaziumHub-Setup-*-x86_32.exe' | head -n1 || true)"
-          upload_one linux x86_64 "$(find artifacts -type f -name 'blazium-hub_*_amd64.deb' | head -n1 || true)"
-          upload_one linux x86 "$(find artifacts -type f -name 'blazium-hub_*_i386.deb' | head -n1 || true)"
+          upload_one windows x86_64 "$(find artifacts -type f -name "BlaziumHub-Setup-${VER}-x86_64.exe" | head -n1 || true)"
+          upload_one windows x86 "$(find artifacts -type f -name "BlaziumHub-Setup-${VER}-x86_32.exe" | head -n1 || true)"
+          upload_one linux x86_64 "$(find artifacts -type f -name "blazium-hub_${VER}_amd64.deb" | head -n1 || true)"
+          upload_one linux x86 "$(find artifacts -type f -name "blazium-hub_${VER}_i386.deb" | head -n1 || true)"
