@@ -585,6 +585,7 @@ func _build_analytics() -> Control:
 	_economy_alert_label = _hint_label()
 	_economy_alert_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_economy_alert_label.clip_text = false
+	_economy_alert_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	col.add_child(_economy_alert_label)
 	_economy_tree = _make_tree([["Currency", 2], ["Earned", 1], ["Spent", 1], ["Net", 1], ["Avg held", 1], ["Source", 2], ["Hint", 2]], 110)
 	col.add_child(_economy_tree)
