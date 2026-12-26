@@ -39,5 +39,25 @@ func _test() -> void:
 	await crash._refresh()
 	passed = passed and "previous" in crash._status_label.text and crash.record.group_id == "a+b"
 	crash.free()
+	var dashboard = load("res://tests/report_dashboard.gd").new()
+	dashboard.add_child(dashboard._build_crashes())
+	dashboard._game_uid = "game"
+	dashboard.response = {"crashes": [{"id": "first"}], "total": 2, "next": "205"}
+	await dashboard._load_crashes()
+	passed = passed and dashboard._crash_more.visible and "1 of 2" in dashboard._crash_count_label.text
+	dashboard.response = null
+	await dashboard._load_crashes()
+	passed = passed and dashboard._crash_rows.size() == 1 and dashboard._crash_more.text == "Retry"
+	dashboard._crash_search.text = "second"
+	dashboard.response = {"crashes": [{"id": "second"}], "total": 2}
+	await dashboard._load_crashes()
+	passed = passed and dashboard.requests.slice(1) == ["/private/games/%s/crashes?next=205", "/private/games/%s/crashes?next=205"]
+	passed = passed and not dashboard._crash_more.visible and "2 of 2" in dashboard._crash_count_label.text
+	passed = passed and dashboard._crashes_tree.get_root().get_child_count() == 1
+	dashboard.switch_game = true
+	dashboard.response = {"crashes": [{"id": "stale"}]}
+	await dashboard._load_crashes()
+	passed = passed and dashboard._crash_rows.size() == 2
+	dashboard.free()
 	print("Dashboard fixture passed: ", passed)
 	quit(0 if passed else 1)

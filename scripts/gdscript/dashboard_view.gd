@@ -42,6 +42,11 @@ var _games: Array = []
 var _game_uid: String = ""
 var _bug_rows: Array = []
 var _crash_rows: Array = []
+var _crash_next := ""
+var _crash_total := 0
+var _crash_failed := false
+var _crash_more: Button
+var _game_request := 0
 var _bug_filter: String = "open"
 var _detail_windows: Dictionary = {} # window key -> Window
 var _next_window_offset := 0
@@ -233,6 +238,7 @@ func _refresh_gate() -> void:
 		return
 	close_detail_windows()
 	_games.clear()
+	_game_request += 1
 	_loaded_for = ""
 	var sess := _session()
 	var state: int = int(sess.login_state) if sess != null else 0
@@ -498,11 +504,15 @@ func _build_crashes() -> Control:
 	bar.add_theme_constant_override("v_separation", 6)
 	col.add_child(bar)
 	_crash_search = LineEdit.new()
-	_crash_search.placeholder_text = "Search crashes or builds"
+	_crash_search.placeholder_text = "Search loaded reports"
 	_crash_search.clear_button_enabled = true
 	_crash_search.custom_minimum_size = Vector2(220, 0)
 	_crash_search.text_changed.connect(func(_t): _show_crashes())
 	bar.add_child(_crash_search)
+	_crash_more = Button.new()
+	_crash_more.visible = false
+	_crash_more.pressed.connect(_load_crashes)
+	bar.add_child(_crash_more)
 	_crashes_tree = _make_tree([["Crash", 6], ["OS", 1], ["Build", 2], ["Reported", 3]], 120)
 	_crashes_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_crashes_tree.remove_meta("fit_rows")
@@ -919,6 +929,8 @@ func _fill_tree(tree: Tree, rows: Array, keys: Array, empty_text: String) -> voi
 
 
 func reload() -> void:
+	_game_request += 1
+	var request := _game_request
 	_game_option.clear()
 	_games.clear()
 	if not is_signed_in():
@@ -926,6 +938,8 @@ func reload() -> void:
 	_loaded_for = "loading"
 	_status_label.text = "Loading your games…"
 	var res: Dictionary = await HubSession.api_request_async(HTTPClient.METHOD_GET, "/private/games")
+	if request != _game_request:
+		return
 	_loaded_for = ""
 	if not bool(res.get("ok", false)):
 		_status_label.text = "Couldn't load your games: %s" % str(res.get("error", ""))
@@ -950,15 +964,34 @@ func reload() -> void:
 func _on_game_selected(idx: int) -> void:
 	if idx < 0 or idx >= _games.size():
 		return
+	_game_request += 1
+	var request := _game_request
 	_game_uid = str(_games[idx]["uid"])
 	_loaded_for = _game_uid
+	_crash_rows.clear()
+	_crash_next = ""
+	_crash_total = 0
+	_crash_failed = false
+	_crash_more.hide()
+	_crash_more.disabled = false
+	_crash_count_label.text = ""
+	_crashes_tree.clear()
+	_bug_rows.clear()
+	_bugs_tree.clear()
+	_bug_count_label.text = ""
 	_status_label.text = "Loading %s…" % _games[idx]["name"]
 	await _load_overview()
+	if request != _game_request:
+		return
 	await _load_crashes()
+	if request != _game_request:
+		return
 	await _load_bugs()
+	if request != _game_request:
+		return
 	await _load_analytics()
-	if _loaded_for == _game_uid:
-		_status_label.text = "%s · up to date" % _games[idx]["name"]
+	if request == _game_request:
+		_status_label.text = str(_games[idx]["name"]) if _crash_failed else "%s · up to date" % _games[idx]["name"]
 
 
 func _fetch(path: String) -> Variant:
@@ -971,12 +1004,15 @@ static func channel_build(channel: Dictionary) -> Dictionary:
 
 
 func _load_overview() -> void:
+	var request := _game_request
 	var lint: Variant = await _fetch("/private/games/%s/lint")
 	var chans := list_from(await _fetch("/private/games/%s/channels"), "channels")
 	var builds := list_from(await _fetch("/private/games/%s/builds"), "builds")
 	var tickets: Variant = await _fetch("/private/games/%s/bugs")
 	var bugs := list_from(tickets, "bugs")
 	var reports: Variant = await _fetch("/private/games/%s/crashes")
+	if request != _game_request:
+		return
 	var crashes := list_from(reports, "crashes")
 	for c in _tiles.get_children():
 		c.queue_free()
@@ -1011,7 +1047,28 @@ func _load_overview() -> void:
 
 
 func _load_crashes() -> void:
-	_crash_rows = list_from(await _fetch("/private/games/%s/crashes"), "crashes")
+	if _crash_more.disabled:
+		return
+	var request := _game_request
+	_crash_more.disabled = true
+	var path := "/private/games/%s/crashes"
+	if not _crash_next.is_empty():
+		path += "?next=" + _crash_next
+	var data: Variant = await _fetch(path)
+	if request != _game_request:
+		return
+	_crash_more.disabled = false
+	_crash_failed = not (data is Array or (data is Dictionary and data.get("crashes") is Array))
+	if not _crash_failed:
+		var page := list_from(data, "crashes")
+		_crash_rows.append_array(page)
+		_crash_total = int(data.get("total", _crash_rows.size())) if data is Dictionary else _crash_rows.size()
+		# The service uses the last row's unsigned decimal ID as an exclusive cursor.
+		var cursor := str(data.get("next", "")) if data is Dictionary else ""
+		var valid := cursor.is_valid_int() and not cursor.begins_with("-") and not cursor.begins_with("+")
+		_crash_next = cursor if valid and cursor != _crash_next and not page.is_empty() else ""
+	_crash_more.text = "Retry" if _crash_failed else "Load older reports"
+	_crash_more.visible = _crash_failed or not _crash_next.is_empty()
 	_show_crashes()
 
 
@@ -1028,13 +1085,21 @@ static func matches_search(r: Dictionary, query: String, keys: Array) -> bool:
 func _show_crashes() -> void:
 	var q := _crash_search.text
 	var rows := _crash_rows.filter(func(c): return typeof(c) == TYPE_DICTIONARY and matches_search(c, q, ["title", "signature", "user_message", "os", "build_id", "uid", "id"]))
+	var empty := "No crashes reported." if _crash_rows.is_empty() else "No matches in the loaded reports."
+	if _crash_failed and _crash_rows.is_empty():
+		empty = "Could not load crash reports."
 	_fill_tree(_crashes_tree, rows, [
 		func(c): return DetailWindowScript.report_title("crash", c),
 		"os",
 		"build_id",
 		func(c): return c.get("timestamp", c.get("last_seen", c.get("created_at", ""))),
-	], "No crashes reported. Nice." if _crash_rows.is_empty() else "No crashes match your search.")
-	_crash_count_label.text = "%d crash reports · click one to open it in its own window" % rows.size() if not rows.is_empty() else ""
+	], empty)
+	var count := "%d of %d reports loaded" % [_crash_rows.size(), _crash_total]
+	if not q.strip_edges().is_empty():
+		count = "Matches: %d · " % rows.size() + count
+	if _crash_failed:
+		count = "Could not load more reports. " + count if not _crash_rows.is_empty() else ""
+	_crash_count_label.text = count
 
 
 static func bug_matches_filter(b: Dictionary, filter_key: String) -> bool:
@@ -1042,7 +1107,7 @@ static func bug_matches_filter(b: Dictionary, filter_key: String) -> bool:
 
 
 func _load_bugs() -> void:
-	var game := _game_uid
+	var request := _game_request
 	var rows := []
 	var page := 1
 	while true:
@@ -1050,7 +1115,7 @@ func _load_bugs() -> void:
 		if page > 1:
 			path += "?page=" + str(page)
 		var data: Variant = await _fetch(path)
-		if game != _game_uid:
+		if request != _game_request:
 			return
 		rows.append_array(list_from(data, "bugs"))
 		if not data is Dictionary or not data.has("next_page"):
