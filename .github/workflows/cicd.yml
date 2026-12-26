@@ -429,6 +429,24 @@ jobs:
           key: ${{ steps.cachekey.outputs.key }}-ccache
           max-size: 2G
 
+      # Without these libraries the Hub does not start on computers without OpenGL 3.3: the engine
+      # then looks for libEGL.dll, which the package does not contain. Same version as the public
+      # 0.9.149 editor. chromium/8118.1 needs a newer compiler than the one on windows-2022.
+      - name: Download ANGLE (Compatibility renderer over Direct3D 11)
+        if: matrix.platform == 'windows' && matrix.target == 'template_release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA256: ${{ matrix.arch == 'x86_32' && '733ac472ff39b1dc057032e024ffb4b5267cf820000269db3dbefb15c93a72d3' || 'ba887a0370fab1b3cb84724b7cc81c2aa6cfc8b8f7498c0410e2b5eba76c40b1' }}
+        run: |
+          set -euo pipefail
+          NAME="godot-angle-static-${{ matrix.arch }}-msvc-release.zip"
+          gh release download chromium/6601.2 -R godotengine/godot-angle-static -p "$NAME" -D .ci/angle
+          echo "$SHA256  .ci/angle/$NAME" | sha256sum -c -
+          unzip -q ".ci/angle/$NAME" -d .ci/angle
+          for lib in ANGLE EGL GLES; do
+            test -f ".ci/angle/lib${lib}.windows.${{ matrix.arch }}.lib"
+          done
+
       - name: Build engine binary
         if: steps.bin-cache.outputs.cache-hit != 'true'
         working-directory: .ci/engine
@@ -441,6 +459,10 @@ jobs:
             SCRIPT_AES256_ENCRYPTION_KEY="$(tr -d '[:space:]' < "$GITHUB_WORKSPACE/.ci/script_aes256.key")"
             test -n "$SCRIPT_AES256_ENCRYPTION_KEY"
             EXTRA="$(cat ../flags/template.txt)"
+            if [[ "${{ matrix.platform }}" == "windows" ]]; then
+              # ANGLE uses the ASTC code of the engine.
+              EXTRA="$EXTRA module_astcenc_enabled=yes angle_libs=$(cygpath -m "$GITHUB_WORKSPACE/.ci/angle")"
+            fi
           else
             unset SCRIPT_AES256_ENCRYPTION_KEY || true
             EXTRA="$(cat ../flags/editor.txt)"
@@ -989,6 +1011,9 @@ jobs:
           if [[ "$rc" -ne 0 ]]; then
             exit "$rc"
           fi
+          # This runner has no OpenGL 3.3, like some computers of players. With a window the Hub must
+          # start through ANGLE. Without it a message box waits here until the time is over.
+          timeout 120 build/windows/BlaziumHub.exe --self-test --quit
 
       - name: Fetch matching-arch blazium-cli + crash_reporter + stage package tree
         shell: bash

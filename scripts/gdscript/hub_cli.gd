@@ -110,7 +110,7 @@ func data_collection_cli_args() -> PackedStringArray:
 
 func _with_editor_launch_args(args: PackedStringArray) -> PackedStringArray:
 	args.append_array(data_collection_cli_args())
-	if HubSettings != null and HubSettings.crash_reports_allowed:
+	if HubSettings != null and HubSettings.has_crash_report_consent():
 		args.append_array(crash_reporter_cli_args())
 	else:
 		# Without this, blazium-cli attaches the Hub's crash reporter by itself.

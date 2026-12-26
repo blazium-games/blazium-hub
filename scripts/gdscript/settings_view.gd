@@ -3,6 +3,8 @@ extends VBoxContainer
 const HubSanitize := preload("res://scripts/gdscript/hub_sanitize.gd")
 const HubText := preload("res://scripts/gdscript/hub_text.gd")
 
+const TELEMETRY_RESTRICTED := "Off for this account, because your class has no confirmation that you are 18 or older. Ask your teacher."
+
 @onready var cli_path_edit: LineEdit = %CliPathEdit
 @onready var browse_cli_btn: Button = %BrowseCliBtn
 @onready var install_path_edit: LineEdit = %InstallPathEdit
@@ -27,6 +29,7 @@ var _account_label: Label = null
 var _account_sign_in_btn: Button = null
 var _account_sign_out_btn: Button = null
 var _test_event_btn: Button = null
+var _restricted_hint: Label = null
 
 
 func _ready() -> void:
@@ -93,12 +96,18 @@ func _polish_layout() -> void:
 	_test_event_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_test_event_btn.pressed.connect(_on_send_test_event)
 	data_collection_check.add_sibling(_test_event_btn)
-	_sync_test_event_btn()
 	data_collection_check.toggled.connect(func(_on): _sync_test_event_btn())
+	_restricted_hint = Label.new()
+	_restricted_hint.name = "TelemetryRestrictedHint"
+	_restricted_hint.text = TELEMETRY_RESTRICTED
+	_restricted_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	crash_reports_check.add_sibling(_restricted_hint)
+	HubSettings.data_collection_changed.connect(_refresh_privacy_controls)
+	_refresh_privacy_controls()
 
 
 func _sync_test_event_btn() -> void:
-	_test_event_btn.disabled = not HubSettings.data_collection_enabled
+	_test_event_btn.disabled = not HubSettings.has_data_collection_consent()
 	_test_event_btn.tooltip_text = "Turn on usage statistics first" if _test_event_btn.disabled \
 		else "Sends one event marked as a test and shows the answer"
 
@@ -254,8 +263,12 @@ func _on_visibility_changed() -> void:
 func _refresh_privacy_controls() -> void:
 	if data_collection_check == null or HubSettings == null:
 		return
-	data_collection_check.set_pressed_no_signal(HubSettings.data_collection_enabled)
-	crash_reports_check.set_pressed_no_signal(HubSettings.crash_reports_allowed)
+	var restricted := HubSettings.telemetry_restricted
+	data_collection_check.set_pressed_no_signal(HubSettings.data_collection_enabled and not restricted)
+	crash_reports_check.set_pressed_no_signal(HubSettings.has_crash_report_consent())
+	data_collection_check.disabled = restricted
+	crash_reports_check.disabled = restricted
+	_restricted_hint.visible = restricted
 	_sync_test_event_btn()
 
 
