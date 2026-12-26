@@ -430,7 +430,7 @@ func _on_publish_project_requested(project_path: String) -> void:
 
 
 func _maybe_show_data_collection_prompt() -> void:
-	if HubSettings.data_collection_decided:
+	if HubSettings.data_collection_decided or HubSettings.telemetry_restricted:
 		return
 	var prompt: ConfirmationDialog = DATA_COLLECTION_PROMPT.instantiate()
 	add_child(prompt)

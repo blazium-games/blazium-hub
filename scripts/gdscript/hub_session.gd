@@ -261,6 +261,7 @@ func handle_ws_message(text: String) -> void:
 				_socket = null
 			_set_login_state(4, "")
 			authenticated.emit(profile.duplicate(true))
+			_check_telemetry_restriction()
 		"pong":
 			pass
 		"error":
@@ -288,11 +289,26 @@ func refresh_token_async() -> Dictionary:
 			if not next_tok.is_empty():
 				_jwt = next_tok
 				save_session()
+		_check_telemetry_restriction()
 	elif int(res.get("status", 0)) == 401:
 		session_expired.emit()
 	elif int(res.get("status", 0)) == 0:
 		offline_mode = true
 	return res
+
+
+## Crash reports and usage events carry no account, so the service cannot hold back those of a
+## restricted student. It tells the Hub instead. Without a clear answer the last one stays.
+func _check_telemetry_restriction() -> void:
+	if not is_inside_tree() or not is_authenticated():
+		return
+	apply_telemetry_answer(await api_request_async(HTTPClient.METHOD_GET, "/private/settings"))
+
+
+static func apply_telemetry_answer(res: Dictionary) -> void:
+	var data: Variant = res.get("data", {})
+	if bool(res.get("ok", false)) and typeof(data) == TYPE_DICTIONARY and typeof(data.get("telemetry_restricted")) == TYPE_BOOL:
+		HubSettings.set_telemetry_restricted(data["telemetry_restricted"])
 
 
 ## Performs an authenticated JSON request to api.blazium.online/api/v1<path>.

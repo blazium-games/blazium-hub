@@ -201,6 +201,7 @@ end;
 function HubAnalyticsAgreed: Boolean;
 begin
   Result := HubAnalyticsDecided and
+    (CompareText(HubPrivacyValue('telemetry_restricted'), 'true') <> 0) and
     (CompareText(HubPrivacyValue('data_collection_enabled'), 'true') = 0);
 end;
 
