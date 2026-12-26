@@ -82,7 +82,7 @@ func test_011_editor_still_queued_with_hub() -> void:
 		{"product": "hub", "update_available": true, "latest_version": "0.2.0", "error": ""},
 		{"product": "cli", "update_available": true, "latest_version": "0.0.41", "error": ""},
 		{"product": "crash_reporter", "update_available": true, "latest_version": "0.1.1", "error": ""},
-		{"product": "toolchain", "update_available": true, "latest_version": "0.1.2", "error": ""},
+		{"product": "toolchain", "update_available": true, "current_version": "0.1.0", "latest_version": "0.1.2", "error": ""},
 		{"product": "editor", "update_available": true, "latest_version": "0.6.725", "error": ""},
 	]
 	var names := _queue_names(HubUpdates.build_update_queue(products, {}))
@@ -131,7 +131,7 @@ func test_011_editor_prompt_is_install_not_update() -> void:
 	assert_eq(HubUpdates.prompt_ok_button("editor"), "Install")
 	assert_eq(HubUpdates.prompt_ok_button("hub"), "Update")
 	var empty_cur := HubUpdates.prompt_body("editor", "0.6.830", "")
-	assert_true(empty_cur.contains("(no default editor)"), "empty current")
+	assert_true(empty_cur.contains("0.6.830") and not empty_cur.contains("Current version"), "no editor yet, so no current version")
 	var tpl := HubUpdates.prompt_body("templates", "0.6.830", "0.6.700")
 	assert_true(tpl.contains("Install export templates"), "templates install wording")
 	assert_true(not tpl.contains("default editor"), "templates not editor-update copy")
@@ -202,3 +202,39 @@ func test_011_cli_without_start_right_is_repaired() -> void:
 	HubCli.cli_path = before
 	DirAccess.remove_absolute(path)
 	DirAccess.remove_absolute(path.get_base_dir())
+
+
+func _products_fresh_computer() -> Array:
+	return [
+		{"product": "hub", "update_available": false, "current_version": "0.1.46", "latest_version": "0.1.46", "error": ""},
+		{"product": "cli", "update_available": false, "current_version": "0.1.49", "latest_version": "0.1.49", "error": ""},
+		{"product": "crash_reporter", "update_available": false, "current_version": "0.1.16", "latest_version": "0.1.16", "error": ""},
+		{"product": "toolchain", "update_available": true, "latest_version": "0.1.26", "error": ""},
+		{"product": "editor", "update_available": true, "latest_version": "0.9.141", "error": ""},
+		{"product": "templates", "update_available": true, "latest_version": "0.9.141", "error": ""},
+	]
+
+
+func test_011_fresh_computer_asks_one_question() -> void:
+	var had := OS.get_environment("BLAZIUM")
+	var root := OS.get_cache_dir().path_join("hub-fresh-%d" % OS.get_process_id())
+	OS.set_environment("BLAZIUM", root)
+	var names := _queue_names(HubUpdates.build_update_queue(_products_fresh_computer(), {}))
+	assert_eq(names, PackedStringArray(["editor"]), "only the editor is offered")
+	# A toolchain of unknown version is installed all the same.
+	var path: String = HubUpdates.toolchain_path()
+	assert_true(path.begins_with(root), "looks in the install folder")
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string("x")
+	f.close()
+	names = _queue_names(HubUpdates.build_update_queue(_products_fresh_computer(), {}))
+	assert_eq(names, PackedStringArray(["toolchain", "editor"]), "an installed toolchain is offered")
+	DirAccess.remove_absolute(path)
+	if path.get_base_dir() != root:
+		DirAccess.remove_absolute(path.get_base_dir())
+	DirAccess.remove_absolute(root)
+	if had.is_empty():
+		OS.unset_environment("BLAZIUM")
+	else:
+		OS.set_environment("BLAZIUM", had)
