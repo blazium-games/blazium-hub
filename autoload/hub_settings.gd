@@ -15,7 +15,6 @@ var minimize_to_tray: bool = true
 var close_to_tray: bool = true
 var data_collection_decided: bool = false
 var data_collection_enabled: bool = false
-var data_collection_anonymous: bool = true
 ## Asked apart from usage statistics. An older "yes" was given before crash reports were named.
 var crash_reports_allowed: bool = false
 var favorite_projects: Array[String] = []
@@ -67,7 +66,6 @@ func load_settings() -> void:
 	close_to_tray = bool(cfg.get_value("tray", "close_to_tray", true))
 	data_collection_decided = bool(cfg.get_value("privacy", "data_collection_decided", false))
 	data_collection_enabled = bool(cfg.get_value("privacy", "data_collection_enabled", false))
-	data_collection_anonymous = bool(cfg.get_value("privacy", "data_collection_anonymous", true))
 	crash_reports_allowed = bool(cfg.get_value("privacy", "crash_reports_allowed", false))
 	if data_collection_enabled and not is_personal_answer(int(cfg.get_value("privacy", "data_collection_answer", 0)), OS.get_name()):
 		data_collection_decided = false
@@ -110,7 +108,6 @@ func save_settings() -> void:
 	cfg.set_value("tray", "close_to_tray", close_to_tray)
 	cfg.set_value("privacy", "data_collection_decided", data_collection_decided)
 	cfg.set_value("privacy", "data_collection_enabled", data_collection_enabled)
-	cfg.set_value("privacy", "data_collection_anonymous", data_collection_anonymous)
 	cfg.set_value("privacy", "crash_reports_allowed", crash_reports_allowed)
 	if data_collection_decided:
 		cfg.set_value("privacy", "data_collection_answer", ANSWER_VERSION)
@@ -132,12 +129,6 @@ func set_data_collection_enabled(enabled: bool) -> void:
 
 func set_crash_reports_allowed(allowed: bool) -> void:
 	crash_reports_allowed = allowed
-	_apply_data_collection()
-	save_settings()
-
-
-func set_data_collection_anonymous(anonymous: bool) -> void:
-	data_collection_anonymous = anonymous
 	_apply_data_collection()
 	save_settings()
 
@@ -253,22 +244,10 @@ func has_data_collection_consent() -> bool:
 	return data_collection_decided and data_collection_enabled
 
 
-## Engine --analytics= value. Empty means leave the editor unset.
+## Engine --analytics= value. The question is about the Hub, so a yes is never passed on.
+## Empty leaves the editor with its own setting, which sends nothing until somebody turns it on there.
 func editor_analytics_consent() -> String:
-	if not data_collection_decided:
-		return ""
-	return "accepted" if data_collection_enabled else "declined"
-
-
-## Engine --analytics-mode= value. Empty when collection is off or undecided.
-func editor_analytics_mode() -> String:
-	if not has_data_collection_consent():
-		return ""
-	return "anonymous" if data_collection_anonymous else "identified"
-
-
-func should_attach_editor_crash_reporter() -> bool:
-	return not data_collection_decided or data_collection_enabled
+	return "declined" if data_collection_decided and not data_collection_enabled else ""
 
 
 func _apply_data_collection() -> void:
@@ -285,7 +264,7 @@ func _apply_data_collection() -> void:
 	if analytics.has_method("set_consent"):
 		analytics.call("set_consent", agreed)
 	if analytics.has_method("set_anonymous"):
-		analytics.call("set_anonymous", data_collection_anonymous)
+		analytics.call("set_anonymous", true)
 	# The engine keeps no crash dump and starts no reporter without this answer.
 	if analytics.has_method("set_category_consent"):
 		analytics.call("set_category_consent", "crashes", crash_reports_allowed)

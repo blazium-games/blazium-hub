@@ -436,17 +436,13 @@ func _maybe_show_data_collection_prompt() -> void:
 	add_child(prompt)
 	_data_question = prompt
 	prompt.consent_given.connect(_on_data_collection_consent)
-	prompt.set_anonymous(HubSettings.data_collection_anonymous)
 
 
-func _on_data_collection_consent(enabled: bool, anonymous: bool, crash_reports: bool) -> void:
+func _on_data_collection_consent(enabled: bool, crash_reports: bool) -> void:
 	HubSettings.set_data_collection_enabled(enabled)
-	HubSettings.set_data_collection_anonymous(anonymous)
 	HubSettings.set_crash_reports_allowed(crash_reports)
 	if HubLog:
 		HubLog.append("Data collection %s" % ("enabled" if enabled else "disabled"))
-		if enabled:
-			HubLog.append("Data collection %s" % ("anonymous" if anonymous else "identified"))
 
 
 func select_page(idx: int) -> void:

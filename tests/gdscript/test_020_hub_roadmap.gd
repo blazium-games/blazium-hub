@@ -21,10 +21,13 @@ func test_020_rollback_names_the_main_app() -> void:
 
 func test_020_session_ws_state_machine() -> void:
 	var sess := HubSession.new()
+	var opened: Array[String] = []
+	sess.url_opener = func(url: String) -> void: opened.append(url)
 	sess.handle_ws_message('{"action":"conn_id","conn_id":"c-1"}')
 	sess.handle_ws_message('{"action":"login_url","login_url":"https://blazium.games/login?code=abc","user_code":"ABC-123","expires_in":300}')
 	assert_eq(sess.login_state, 2)
 	assert_eq(sess.login_code, "ABC-123")
+	assert_eq(opened, ["https://blazium.games/login?code=abc"] as Array[String], "the sign-in page opens once")
 	assert_false(sess.is_authenticated())
 	sess.handle_ws_message('{"action":"login_pending","gate":"email_verify"}')
 	assert_eq(sess.login_state, 3)

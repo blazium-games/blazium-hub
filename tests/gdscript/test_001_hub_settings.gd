@@ -51,34 +51,20 @@ func test_001_auto_accept_quit_disabled() -> void:
 
 
 func test_001_data_collection_editor_args() -> void:
-	var prev_decided: bool = HubSettings.data_collection_decided
-	var prev_enabled: bool = HubSettings.data_collection_enabled
-	var prev_anonymous: bool = HubSettings.data_collection_anonymous
+	var prev: Array = [HubSettings.data_collection_decided, HubSettings.data_collection_enabled]
 
 	HubSettings.data_collection_decided = false
 	HubSettings.data_collection_enabled = false
-	HubSettings.data_collection_anonymous = true
 	assert_eq(HubSettings.editor_analytics_consent(), "", "undecided omits analytics")
-	assert_eq(HubSettings.editor_analytics_mode(), "", "undecided omits mode")
-	assert_true(HubSettings.should_attach_editor_crash_reporter(), "undecided still attaches sidecar")
 
 	HubSettings.set_data_collection_enabled(true)
-	HubSettings.set_data_collection_anonymous(true)
-	assert_eq(HubSettings.editor_analytics_consent(), "accepted", "accepted consent")
-	assert_eq(HubSettings.editor_analytics_mode(), "anonymous", "anonymous mode")
 	assert_true(HubSettings.has_data_collection_consent(), "consent granted")
-	assert_true(HubSettings.should_attach_editor_crash_reporter(), "accepted attaches sidecar")
-
-	HubSettings.set_data_collection_anonymous(false)
-	assert_eq(HubSettings.editor_analytics_mode(), "identified", "identified mode")
+	assert_eq(HubSettings.editor_analytics_consent(), "", "a yes for the Hub is no yes for the editor")
 
 	HubSettings.set_data_collection_enabled(false)
 	assert_eq(HubSettings.editor_analytics_consent(), "declined", "declined consent")
-	assert_eq(HubSettings.editor_analytics_mode(), "", "declined omits mode")
-	assert_false(HubSettings.should_attach_editor_crash_reporter(), "declined skips sidecar")
 	assert_false(HubSettings.has_data_collection_consent(), "consent revoked")
 
-	HubSettings.data_collection_decided = prev_decided
-	HubSettings.data_collection_enabled = prev_enabled
-	HubSettings.data_collection_anonymous = prev_anonymous
+	HubSettings.data_collection_decided = prev[0]
+	HubSettings.data_collection_enabled = prev[1]
 	HubSettings.save_settings()

@@ -113,10 +113,14 @@ func allowed_external_url(url: String) -> bool:
 		or host == "login.blazium.online" or host == "docs.blazium.games"
 
 
+## Tests replace this, so that no real browser opens.
+var url_opener: Callable = OS.shell_open
+
+
 func open_external_url(url: String) -> bool:
 	if not allowed_external_url(url):
 		return false
-	OS.shell_open(url.strip_edges())
+	url_opener.call(url.strip_edges())
 	return true
 
 

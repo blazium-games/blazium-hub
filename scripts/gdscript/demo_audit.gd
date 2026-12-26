@@ -450,14 +450,14 @@ func _settings_behaviour() -> void:
 	_main.select_page(_main.Page.SETTINGS)
 	await _wait(0.4)
 	var dc: CheckBox = sv.data_collection_check
-	var anon: CheckBox = sv.anonymous_check
+	var test_btn: Button = sv._test_event_btn
 	var orig := dc.button_pressed
 	dc.button_pressed = false
 	await _frames(2)
-	_check(anon.disabled and not anon.tooltip_text.is_empty(), "Settings: \"anonymous\" is off and says why while usage statistics are off")
+	_check(test_btn.disabled and not test_btn.tooltip_text.is_empty(), "Settings: the test event is off and says why while usage statistics are off")
 	dc.button_pressed = true
 	await _frames(2)
-	_check(not anon.disabled, "Settings: turning usage statistics on enables \"anonymous\"")
+	_check(not test_btn.disabled, "Settings: turning usage statistics on enables the test event")
 	dc.button_pressed = orig
 
 

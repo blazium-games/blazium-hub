@@ -135,7 +135,7 @@ static func make_event(event: String, session: String, fields: Dictionary = {}) 
 		"event_id": random_id(),
 		"session_id": session,
 		"client_time": int(Time.get_unix_time_from_system()),
-		"anonymous": HubSettings.data_collection_anonymous,
+		"anonymous": true,
 	}
 	out.merge(fields)
 	return out

@@ -125,18 +125,12 @@ mouse_default_cursor_shape = 2
 text = "Send usage statistics to help improve Blazium"
 flat = true
 
-[node name="AnonymousCheck" type="CheckBox" parent="Scroll/Sections"]
-unique_name_in_owner = true
-layout_mode = 2
-mouse_default_cursor_shape = 2
-text = "Keep my reports anonymous"
-flat = true
-
 [node name="CrashReportsCheck" type="CheckBox" parent="Scroll/Sections"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_default_cursor_shape = 2
-text = "If the Hub crashes, open a window where I decide whether to send a crash report"
+text = "If the Hub or an editor started from it crashes, open a window where I decide whether to send a crash report"
+autowrap_mode = 3
 flat = true
 
 [node name="HSep3" type="HSeparator" parent="Scroll/Sections"]
