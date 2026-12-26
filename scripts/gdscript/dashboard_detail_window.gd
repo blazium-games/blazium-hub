@@ -30,6 +30,7 @@ var record_id: String = ""
 var _status_chip: Label
 var _title_label: Label
 var _meta_label: Label
+var _refresh_request := 0
 var _status_label: Label
 var _actions: HFlowContainer
 var _tabs: TabContainer
@@ -43,6 +44,7 @@ var _shot_rect: TextureRect
 var _shot_note: Label
 var _shot_url := ""
 var _shot_loaded := false
+var _stack_request := 0
 var _stack_tree: Tree
 var _stack_text: TextEdit
 var _stack_data: Dictionary = {}
@@ -55,6 +57,24 @@ static func window_key(p_kind: String, p_game_uid: String, p_id: String) -> Stri
 
 static func record_id_of(r: Dictionary) -> String:
 	return str(r.get("uid", r.get("id", "")))
+
+
+func website_url() -> String:
+	if game_uid.is_empty() or record_id.is_empty():
+		return ""
+	var base := "https://blazium.games/edit/" + game_uid.uri_encode()
+	if kind == "bug":
+		return base + "/bugs/" + record_id.uri_encode()
+	var group: Variant = record.get("group_id", "")
+	if group is String and not group.is_empty():
+		return base + "/crashes/" + group.uri_encode() + "?report=" + record_id.uri_encode()
+	return base + "/crashes?view=reports&code=" + record_id.uri_encode()
+
+
+func _open_website() -> void:
+	var url := website_url()
+	if url.is_empty() or not HubSession.open_external_url(url):
+		_set_status("Couldn't open this report in the browser.")
 
 
 ## Split "#0 Func() path/file.cpp:412" into [index, function, location].
@@ -224,6 +244,7 @@ func _build() -> void:
 		_action("Copy as Markdown", _copy_markdown)
 		_action("Save report…", _save_report)
 		_action("Copy crash ID", _copy_text.bind(record_id, "Copied the crash ID."))
+	_action("View on website", _open_website)
 	_action("Refresh", _refresh)
 
 	_tabs = TabContainer.new()
@@ -416,7 +437,7 @@ func _refresh_header() -> void:
 			(_status_buttons[k] as Button).visible = k != st
 	else:
 		title = "Crash: %s — %s" % [title_text, game_title]
-		_status_chip.text = " %s× " % str(record.get("count", "?"))
+		_status_chip.text = " %s× " % str(record.count) if record.has("count") else " Report "
 		_status_chip.add_theme_color_override("font_color", COLOR_OPEN)
 		var seen := str(record.get("timestamp", record.get("last_seen", record.get("created_at", ""))))
 		_meta_label.text = "%s  ·  build %s  ·  last seen %s  ·  %s" % [
@@ -565,8 +586,14 @@ func _load_screenshot() -> void:
 
 
 func _load_stack() -> void:
+	_stack_request += 1
+	var request := _stack_request
+	_stack_data = {}
+	_stack_text.text = ""
+	_stack_tree.clear()
+	_stack_text.placeholder_text = "Loading the stack trace…"
 	var res := await _api(HTTPClient.METHOD_GET, _base() + "/stack")
-	if not is_inside_tree():
+	if not is_inside_tree() or request != _stack_request:
 		return
 	if not bool(res.get("ok", false)):
 		_stack_text.placeholder_text = "Couldn't load the stack trace: %s" % str(res.get("error", "unknown error"))
@@ -576,7 +603,6 @@ func _load_stack() -> void:
 		data = Array(data.replace("\r\n", "\n").split("\n", false))
 	_stack_data = data if typeof(data) == TYPE_DICTIONARY else {"frames": data}
 	var frames: Array = _stack_data.get("frames", []) if typeof(_stack_data.get("frames")) == TYPE_ARRAY else []
-	_stack_tree.clear()
 	var root := _stack_tree.create_item()
 	var text := PackedStringArray()
 	for f in frames:
@@ -660,6 +686,7 @@ func _change_status(next_status: String) -> void:
 	if not bool(res.get("ok", false)):
 		_set_status("Couldn't change the status: %s" % str(res.get("error", "unknown error")))
 		return
+	_refresh_request += 1
 	record["status"] = next_status
 	_refresh_header()
 	_set_status({"fixed": "Marked fixed.", "closed": "Ticket closed.", "unidentified": "Marked unidentified.", "open": "Ticket reopened."}.get(next_status, "Saved."))
@@ -667,20 +694,25 @@ func _change_status(next_status: String) -> void:
 
 
 func _refresh() -> void:
-	var list_path := "/private/games/%s/%s" % [game_uid, "bugs" if kind == "bug" else "crashes"]
-	var res := await _api(HTTPClient.METHOD_GET, list_path)
-	if not is_inside_tree():
+	_refresh_request += 1
+	var request := _refresh_request
+	_set_status("Refreshing…")
+	var res := await _api(HTTPClient.METHOD_GET, _base())
+	if not is_inside_tree() or request != _refresh_request:
 		return
-	var data: Variant = res.get("data", [])
-	var rows: Array = data if typeof(data) == TYPE_ARRAY else (data.get("bugs" if kind == "bug" else "crashes", []) if typeof(data) == TYPE_DICTIONARY else [])
-	for r in rows:
-		if typeof(r) == TYPE_DICTIONARY and record_id_of(r) == record_id:
-			record = r.duplicate(true)
+	var row: Variant = res.get("data")
+	if kind == "bug" and row is Dictionary:
+		row = row.get("bug")
+	if not res.get("ok", false) or not row is Dictionary or record_id_of(row) != record_id:
+		_set_status("Couldn't refresh this report. Showing the previous details.")
+		return
+	record = row.duplicate(true)
 	_refresh_header()
 	if kind == "bug":
 		_fill_bug_details()
 		if _log_loaded:
 			_load_log()
 	else:
+		_fill_crash_details()
 		_load_stack()
-	_set_status("Up to date.")
+	_set_status("Report details refreshed.")
