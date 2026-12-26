@@ -442,7 +442,8 @@ jobs:
           NAME="godot-angle-static-${{ matrix.arch }}-msvc-release.zip"
           gh release download chromium/6601.2 -R godotengine/godot-angle-static -p "$NAME" -D .ci/angle
           echo "$SHA256  .ci/angle/$NAME" | sha256sum -c -
-          unzip -q ".ci/angle/$NAME" -d .ci/angle
+          # The Windows runner has no unzip.
+          python -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" ".ci/angle/$NAME" .ci/angle
           for lib in ANGLE EGL GLES; do
             test -f ".ci/angle/lib${lib}.windows.${{ matrix.arch }}.lib"
           done
