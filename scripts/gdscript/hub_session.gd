@@ -292,6 +292,13 @@ func refresh_token_async() -> Dictionary:
 
 
 ## Performs an authenticated JSON request to api.blazium.online/api/v1<path>.
+static func response_body(text: String, headers: PackedStringArray) -> Variant:
+	for header in headers:
+		if header.get_slice(":", 0).to_lower() == "content-type" and header.get_slice(":", 1).get_slice(";", 0).strip_edges().to_lower() == "text/plain":
+			return text
+	return JSON.parse_string(text) if not text.is_empty() else {}
+
+
 func api_request_async(method: HTTPClient.Method, path: String, body: Variant = null) -> Dictionary:
 	if _demo() != null:
 		await get_tree().create_timer(0.15).timeout
@@ -324,7 +331,7 @@ func api_request_async(method: HTTPClient.Method, path: String, body: Variant = 
 		return {"ok": false, "status": 0, "error": "Offline or network error (%d)" % result_code}
 	offline_mode = false
 	var text := raw_body.get_string_from_utf8()
-	var parsed: Variant = JSON.parse_string(text) if not text.is_empty() else {}
+	var parsed: Variant = response_body(text, completed[2])
 	if status_code == 401:
 		session_expired.emit()
 	if status_code >= 200 and status_code < 300:

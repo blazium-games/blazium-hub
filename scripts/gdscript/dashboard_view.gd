@@ -482,7 +482,7 @@ func _build_crashes() -> Control:
 	_crash_search.custom_minimum_size = Vector2(220, 0)
 	_crash_search.text_changed.connect(func(_t): _show_crashes())
 	bar.add_child(_crash_search)
-	_crashes_tree = _make_tree([["Crash", 6], ["Count", 1], ["Build", 2], ["Last seen", 3]], 120)
+	_crashes_tree = _make_tree([["Crash", 6], ["OS", 1], ["Build", 2], ["Reported", 3]], 120)
 	_crashes_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_crashes_tree.remove_meta("fit_rows")
 	_crashes_tree.item_mouse_selected.connect(func(_pos, _btn): _open_selected(_crashes_tree, "crash"))
@@ -502,7 +502,7 @@ func _build_bugs() -> Control:
 	bar.add_theme_constant_override("v_separation", 6)
 	col.add_child(bar)
 	var group := ButtonGroup.new()
-	for f in [["open", "Open"], ["fixed", "Fixed"], ["closed", "Closed"], ["all", "All"]]:
+	for f in [["open", "Open"], ["fixed", "Fixed"], ["unidentified", "Unidentified"], ["closed", "Closed"], ["all", "All"]]:
 		var b := Button.new()
 		b.text = str(f[1])
 		b.toggle_mode = true
@@ -827,27 +827,37 @@ func _fetch(path: String) -> Variant:
 	return res.get("data", null) if bool(res.get("ok", false)) else null
 
 
+static func channel_build(channel: Dictionary) -> Dictionary:
+	return channel.build if channel.get("build") is Dictionary else channel
+
+
 func _load_overview() -> void:
 	var lint: Variant = await _fetch("/private/games/%s/lint")
 	var chans := list_from(await _fetch("/private/games/%s/channels"), "channels")
 	var builds := list_from(await _fetch("/private/games/%s/builds"), "builds")
-	var bugs := list_from(await _fetch("/private/games/%s/bugs"), "bugs")
-	var crashes := list_from(await _fetch("/private/games/%s/crashes"), "crashes")
+	var tickets: Variant = await _fetch("/private/games/%s/bugs")
+	var bugs := list_from(tickets, "bugs")
+	var reports: Variant = await _fetch("/private/games/%s/crashes")
+	var crashes := list_from(reports, "crashes")
 	for c in _tiles.get_children():
 		c.queue_free()
 	var live := ""
 	for c in chans:
 		if typeof(c) == TYPE_DICTIONARY and str(c.get("name", "")) in ["default", "stable", "live"]:
-			live = str(c.get("version", c.get("build_id", "")))
+			var build := channel_build(c)
+			live = str(build.get("version", build.get("build_id", "")))
 	var open_bugs := bugs.filter(func(b): return typeof(b) == TYPE_DICTIONARY and str(b.get("status", "open")) == "open").size()
+	if tickets is Dictionary and tickets.get("counts") is Dictionary:
+		open_bugs = int(tickets.counts.get("open", 0))
+	var total := int(reports.get("total", crashes.size())) if reports is Dictionary else crashes.size()
 	_tiles.add_child(_tile("Live version", live if not live.is_empty() else "None yet"))
 	_tiles.add_child(_tile("Builds", str(builds.size())))
 	_tiles.add_child(_tile("Open bug tickets", str(open_bugs)))
-	_tiles.add_child(_tile("Crash groups", str(crashes.size())))
-	_fill_tree(_channels_tree, chans, ["name", "version", "build_id", "updated_at"], "No release channels yet")
+	_tiles.add_child(_tile("Crash reports", str(total)))
+	_fill_tree(_channels_tree, chans, ["name", func(c): return channel_build(c).get("version", ""), func(c): return channel_build(c).get("build_id", ""), "updated_at"], "No release channels yet")
 	_fill_tree(_builds_tree, builds, [
 		func(b): return b.get("version", b.get("uid", "")),
-		"platform",
+		func(b): return b.get("platform", ("%s %s" % [b.get("os", ""), b.get("arch", "")]).strip_edges()),
 		func(b): return b.get("status", b.get("scan_status", "")),
 		func(b): return human_size(b.get("size", 0)),
 		"created_at",
@@ -878,14 +888,14 @@ static func matches_search(r: Dictionary, query: String, keys: Array) -> bool:
 
 func _show_crashes() -> void:
 	var q := _crash_search.text
-	var rows := _crash_rows.filter(func(c): return typeof(c) == TYPE_DICTIONARY and matches_search(c, q, ["title", "signature", "build_id", "uid", "id"]))
+	var rows := _crash_rows.filter(func(c): return typeof(c) == TYPE_DICTIONARY and matches_search(c, q, ["title", "signature", "user_message", "os", "build_id", "uid", "id"]))
 	_fill_tree(_crashes_tree, rows, [
-		func(c): return c.get("title", c.get("signature", c.get("uid", c.get("id", "")))),
-		func(c): return c.get("count", ""),
+		func(c): return DetailWindowScript.report_title("crash", c),
+		"os",
 		"build_id",
-		func(c): return c.get("last_seen", c.get("created_at", "")),
+		func(c): return c.get("timestamp", c.get("last_seen", c.get("created_at", ""))),
 	], "No crashes reported. Nice." if _crash_rows.is_empty() else "No crashes match your search.")
-	_crash_count_label.text = "%d crash groups · click one to open it in its own window" % rows.size() if not rows.is_empty() else ""
+	_crash_count_label.text = "%d crash reports · click one to open it in its own window" % rows.size() if not rows.is_empty() else ""
 
 
 static func bug_matches_filter(b: Dictionary, filter_key: String) -> bool:
@@ -893,20 +903,37 @@ static func bug_matches_filter(b: Dictionary, filter_key: String) -> bool:
 
 
 func _load_bugs() -> void:
-	_bug_rows = list_from(await _fetch("/private/games/%s/bugs"), "bugs")
+	var game := _game_uid
+	var rows := []
+	var page := 1
+	while true:
+		var path := "/private/games/%s/bugs"
+		if page > 1:
+			path += "?page=" + str(page)
+		var data: Variant = await _fetch(path)
+		if game != _game_uid:
+			return
+		rows.append_array(list_from(data, "bugs"))
+		if not data is Dictionary or not data.has("next_page"):
+			break
+		var next := int(data.next_page)
+		if next <= page:
+			break
+		page = next
+	_bug_rows = rows
 	_show_bugs()
 
 
 func _show_bugs() -> void:
 	var q := _bug_search.text
 	var rows := _bug_rows.filter(func(b): return typeof(b) == TYPE_DICTIONARY \
-			and bug_matches_filter(b, _bug_filter) and matches_search(b, q, ["title", "reporter", "description", "uid", "id"]))
+			and bug_matches_filter(b, _bug_filter) and matches_search(b, q, ["title", "message", "reporter", "description", "uid", "id"]))
 	var empty := "No bug tickets yet"
 	if not _bug_rows.is_empty():
 		empty = "No %s tickets" % _bug_filter if q.strip_edges().is_empty() and _bug_filter != "all" else "No tickets match your search"
 	_fill_tree(_bugs_tree, rows, [
 		func(b): return str(b.get("status", "open")).capitalize(),
-		func(b): return b.get("title", b.get("uid", "")),
+		func(b): return DetailWindowScript.report_title("bug", b),
 		"reporter",
 		"created_at",
 	], empty)

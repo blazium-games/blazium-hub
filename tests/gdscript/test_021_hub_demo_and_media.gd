@@ -159,3 +159,20 @@ func test_021_project_row_path_and_versions() -> void:
 	assert_eq(int(c["index"]), 3)
 	assert_eq(str((c["labels"] as Array)[3]), "Blazium 0.5.1 (not installed)")
 	assert_eq(str((c["values"] as Array)[3]), "0.5.1")
+
+
+func test_021_live_report_payloads() -> void:
+	var bug := {"uid": "b1", "message": "Door stuck\nAfter loading", "status": "open"}
+	assert_eq(DetailWindow.report_title("bug", bug), "Door stuck")
+	assert_eq(DetailWindow.bug_message(bug), bug.message)
+	assert_eq(DetailWindow.report_title("crash", {"id": "c1", "user_message": "On start"}), "On start")
+	assert_eq(DetailWindow.report_title("bug", {"uid": "b2", "message": " "}), "b2")
+	var md := DetailWindow.markdown_for("bug", bug, "Test", "")
+	assert_true(md.begins_with("## Door stuck"))
+	assert_eq(md.count("After loading"), 1)
+	assert_eq(DetailWindow.log_chunk({"text": "one\ntwo", "next_offset": 7}), "one\ntwo")
+	assert_eq(DetailWindow.log_chunk({"lines": ["one", "two"]}), "one\ntwo")
+	assert_eq(DashboardView.channel_build({"build": {"version": "v2"}}).version, "v2")
+	assert_eq(DashboardView.channel_build({"version": "v1"}).version, "v1")
+	assert_eq(HubSession.response_body("#0 main", PackedStringArray(["Content-Type: text/plain; charset=utf-8"])), "#0 main")
+	assert_eq(HubSession.response_body('{"data":42}', PackedStringArray(["content-type: application/json"])).data, 42.0)
