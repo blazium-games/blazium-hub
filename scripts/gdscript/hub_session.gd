@@ -330,13 +330,18 @@ func api_request_async(method: HTTPClient.Method, path: String, body: Variant = 
 	if status_code >= 200 and status_code < 300:
 		var data: Variant = parsed.get("data", parsed) if typeof(parsed) == TYPE_DICTIONARY else parsed
 		return {"ok": true, "status": status_code, "data": data}
-	var err_msg := "HTTP %d" % status_code
-	if typeof(parsed) == TYPE_DICTIONARY:
-		if parsed.has("error"):
-			err_msg = str(parsed["error"])
-		elif parsed.has("message"):
-			err_msg = str(parsed["message"])
-	return {"ok": false, "status": status_code, "error": err_msg, "data": parsed}
+	return {"ok": false, "status": status_code, "error": error_text(parsed, status_code), "data": parsed}
+
+
+## The service answers {"error": {"code": 4003, "message": "..."}}. Show only the sentence.
+static func error_text(answer: Variant, status_code: int) -> String:
+	if typeof(answer) == TYPE_DICTIONARY:
+		var error: Variant = answer.get("error", answer.get("message", ""))
+		if typeof(error) == TYPE_DICTIONARY:
+			error = error.get("message", "")
+		if not str(error).strip_edges().is_empty():
+			return str(error)
+	return "HTTP %d" % status_code
 
 
 # --- OS Keychain / DPAPI Encrypted Persistence ---

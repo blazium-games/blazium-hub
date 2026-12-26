@@ -1,25 +1,25 @@
 extends ConfirmationDialog
 
-signal consent_given(enabled: bool, anonymous: bool)
+signal consent_given(enabled: bool, anonymous: bool, crash_reports: bool)
 
 const MAX_WIDTH := 620
 const MAX_HEIGHT := 460
 const MIN_WIDTH := 480
 
-const INFO_TEXT: String = "We'd like to collect a little bit of data to see what setups people are on and iron out bugs. It's totally optional, and you can switch it off any time in Settings. By default we keep it. Here's what we'd get:"
+const INFO_TEXT: String = "We'd like to collect a little bit of data to see what setups people are on and iron out bugs. It's totally optional, and you can switch it off any time in Settings. By default we keep it anonymous. Here's what we'd get:"
 
 const COLLECTED_DATA: Array = [
-	["Operating system", "The OS you're on, its version, and whether you're on Windows, macOS, or Linux."],
-	["Screen & window", "Your screen resolution and the size of the Hub window."],
-	["Rendering", "Which graphics driver the Hub is using."],
-	["Locale", "The language your OS is set to."],
-	["Session events", "How long you had the Hub open. There's a random session id, but it's fresh each time you start the app."],
+	["Operating system", "Whether you're on Windows, macOS, or Linux, and the type of your processor."],
+	["Hub version", "Which version of the Hub you use."],
+	["Session events", "When you open the Hub, and for how long. There's a random session id, but it's fresh each time you start the app."],
+	["Country", "The country your connection comes from. We don't store your network address."],
 ]
 
 @onready var info_label: Label = %InfoLabel
 @onready var scroll: ScrollContainer = %CollectedScroll
 @onready var list_box: VBoxContainer = %CollectedList
 @onready var anonymous_checkbox: CheckBox = %AnonymousCheckbox
+@onready var crash_checkbox: CheckBox = %CrashCheckbox
 
 
 func _ready() -> void:
@@ -60,10 +60,10 @@ func _build_list() -> void:
 
 
 func _on_allow() -> void:
-	consent_given.emit(true, anonymous_checkbox.button_pressed)
+	consent_given.emit(true, anonymous_checkbox.button_pressed, crash_checkbox.button_pressed)
 	queue_free()
 
 
 func _on_decline() -> void:
-	consent_given.emit(false, anonymous_checkbox.button_pressed)
+	consent_given.emit(false, anonymous_checkbox.button_pressed, false)
 	queue_free()

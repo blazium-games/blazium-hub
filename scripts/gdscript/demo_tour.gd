@@ -64,6 +64,13 @@ func run(main: Control, out_dir: String) -> void:
 			dash._select_section(int(s[0]))
 			await _wait(0.6)
 			await _shot(tag, "dashboard_%s" % str(s[1]).to_lower().replace(" ", "_"))
+			if int(s[0]) == dash.Section.ANALYTICS:
+				await dash.show_event("match_end")
+				await _wait(0.4)
+				(dash._sections.get_current_tab_control() as ScrollContainer).scroll_vertical = int(dash._events_tree.position.y) - 60
+				await _wait(0.4)
+				await _shot(tag, "dashboard_event_results")
+				(dash._sections.get_current_tab_control() as ScrollContainer).scroll_vertical = 0
 		if sz == SIZES[0]:
 			await _shoot_detail_windows(dash)
 		dash._select_section(0)

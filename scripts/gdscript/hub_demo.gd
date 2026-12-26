@@ -240,6 +240,8 @@ func api_response(method: int, path: String, body: Variant = null) -> Dictionary
 	# /private/games
 	if p == "/private/games":
 		return _ok(DEMO_GAMES.duplicate(true))
+	if p == "/private/analytics/query" and typeof(body) == TYPE_DICTIONARY:
+		return _ok(_numbers(body))
 	if parts.size() >= 4 and parts[0] == "private" and parts[1] == "games":
 		var game_uid := parts[2]
 		var tail := "/".join(parts.slice(3))
@@ -253,6 +255,70 @@ func api_response(method: int, path: String, body: Variant = null) -> Dictionary
 
 func _ok(data: Variant) -> Dictionary:
 	return {"ok": true, "status": 200, "data": data}
+
+
+const DEMO_NUMBERS := {
+	"active_players": ["players", "daily_players", 1240, 14300], "new_players": ["players", "daily_players", 210, 6300],
+	"sessions": ["sessions", "daily_players", 3480, 104_400], "playtime": ["seconds", "daily_players", 4_900_000, 147_000_000],
+	"retention_day_1": ["ratio", "daily_players", 0.41, 0.41], "store_visitors": ["visits", "store_visits", 920, 27_600],
+	"downloads": ["downloads", "downloads", 260, 7800], "browser_plays": ["plays", "browser_plays", 340, 10_200],
+	"purchases": ["purchases", "sales", 31, 930], "earnings": ["cents", "sales", 41_800, 1_254_000],
+}
+
+
+## The answer of POST /private/analytics/query for the demo games.
+func _numbers(body: Dictionary) -> Dictionary:
+	var uid := str(body["games"][0])
+	var from := Time.get_unix_time_from_datetime_string(str(body["from"]))
+	var count := (Time.get_unix_time_from_datetime_string(str(body["to"])) - from) / 86400
+	var metrics: Array = []
+	var total := {}
+	var points: Array = []
+	for i in count:
+		points.append({"at": Time.get_datetime_string_from_unix_time(from + i * 86400) + "Z", "complete": true, "values": {}})
+	for metric in body["metrics"]:
+		var info: Array = DEMO_NUMBERS[metric]
+		metrics.append({"name": metric, "metric": metric, "unit": info[0], "source": info[1]})
+		total[metric] = {"value": info[3], "players": 1240, "enough_data": true, "complete": true}
+		for i in count:
+			var wave := 1.0 + 0.18 * sin(i * TAU / 7.0) + 0.0015 * (absi((uid + metric).hash() + i * 7919) % 100)
+			var value: float = info[2] * wave
+			points[i]["values"][metric] = {"value": value if info[0] == "ratio" else roundf(value), "players": 1240, "enough_data": true, "complete": true}
+	return {"timezone": "UTC", "step": "day", "metrics": metrics, "complete": true, "games": [{
+		"game_uid": uid, "from": str(body["from"]) + "T00:00:00Z", "to": str(body["to"]) + "T00:00:00Z", "complete": true, "plan": "Grow",
+		"limited_by_plan": false, "first_allowed_day": "2026-01-01", "groups": [{"group": {}, "values": total, "points": points}]}]}
+
+
+func _event_result(event_name: String) -> Dictionary:
+	var field: String = {"match_end": "score", "boss_defeated": "seconds"}.get(event_name, "")
+	var size := 1.0 + absi(event_name.hash()) % 5
+	var daily: Array = []
+	var field_daily: Array = []
+	for i in 10:
+		var n := int(size * (40 + (i * 37) % 23))
+		var day := "2026-12-%02d" % (10 + i)
+		daily.append({"day": day, "count": n})
+		field_daily.append({"day": day, "count": n, "avg": 180.5 + i * 4, "min": 12, "max": 940, "p50": 171 + i * 3, "p95": 610 + i * 9})
+	var builds: Array = []
+	var field_builds: Array = []
+	for i in 3:
+		var n := int(size * [310, 150, 42][i])
+		var id := "b-%04d" % (151 - i * 2)
+		builds.append({"build_id": id, "count": n, "unique_devices": int(n / 3.0)})
+		field_builds.append({"build_id": id, "count": n, "avg": 204.25 - i * 11, "min": 12, "max": 940 - i * 40, "p50": 190 - i * 8, "p95": 655 - i * 20})
+	var total := int(size * 502)
+	return {
+		"complete": true,
+		"name": event_name,
+		"source": "registered",
+		"fields": [{"name": field, "type": "float"}, {"name": "level", "type": "string"}] if not field.is_empty() else [{"name": "level", "type": "string"}],
+		"count": total,
+		"unique_devices": int(total / 3.0),
+		"daily": daily,
+		"builds": builds,
+		"failures": {"stored": 3 if event_name == "match_end" else 0, "refused": 0},
+		"results": [{"field": field, "builds": field_builds, "daily": field_daily}] if not field.is_empty() else [],
+	}
 
 
 func _game_endpoint(game_uid: String, tail: String) -> Dictionary:
@@ -295,15 +361,13 @@ func _game_endpoint(game_uid: String, tail: String) -> Dictionary:
 					"affected_players": [97, 33, 8, 3][i], "platforms": [["windows", "linux"], ["windows"], ["web"], ["windows", "macos"]][i],
 					"game_versions": [["1.5.0-nightly.51", "1.5.0-beta.3"], ["1.4.2"], ["1.5.0-beta.3"], ["1.4.1"]][i]})
 			return _ok(crashes)
-		"analytics":
-			return _ok({
-				"daily_active_users": 1200 + seed % 400,
-				"sessions_today": 3400 + seed % 900,
-				"avg_session_minutes": 23.5,
-				"new_players_7d": 860,
-				"crash_free_sessions": "99.2%",
-				"retention_d1": "41%",
-			})
+		"analytics/coverage":
+			var day := Time.get_date_string_from_unix_time(int(Time.get_unix_time_from_system()) - 86400)
+			var sources: Array = []
+			for source in ["events", "daily_players", "store_visits", "downloads", "browser_plays", "sales"]:
+				sources.append({"source": source, "first_day": "2026-01-10", "last_day": day, "last_complete_day": day,
+					"older_days_hidden_by_plan": false, "complete": true})
+			return _ok({"plan": "Grow", "first_allowed_day": "2026-01-01", "sources": sources})
 		"analytics/levels":
 			return _ok({
 				"has_events": true,
@@ -348,12 +412,8 @@ func _game_endpoint(game_uid: String, tail: String) -> Dictionary:
 					},
 				],
 			})
-		"analytics/schemas":
-			return _ok([
-				{"event_name": "level_start", "fields": ["level", "difficulty"]},
-				{"event_name": "level_complete", "fields": ["level", "time", "deaths"]},
-				{"event_name": "purchase", "fields": ["sku", "price"]},
-			])
+		"analytics/events":
+			return _ok({"complete": true, "events": ["match_end", "boss_defeated", "photo_taken"].map(_event_result)})
 		"analytics/economy":
 			return _ok({
 				"game_uid": game_uid,
@@ -391,6 +451,8 @@ func _game_endpoint(game_uid: String, tail: String) -> Dictionary:
 				if _bug_status.has(b["uid"]):
 					b["status"] = _bug_status[b["uid"]]
 			return _ok(bugs)
+	if tail.begins_with("analytics/events/"):
+		return _ok(_event_result(tail.get_slice("/", 2)))
 	if tail.begins_with("crashes/") and tail.ends_with("/stack"):
 		return _ok({
 			"signal": "SIGSEGV",

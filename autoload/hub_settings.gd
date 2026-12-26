@@ -16,6 +16,8 @@ var close_to_tray: bool = true
 var data_collection_decided: bool = false
 var data_collection_enabled: bool = false
 var data_collection_anonymous: bool = true
+## Asked apart from usage statistics. An older "yes" was given before crash reports were named.
+var crash_reports_allowed: bool = false
 var favorite_projects: Array[String] = []
 var declined_editor_versions: Array[String] = []
 ## Folder new projects were last created in (Templates page / New Project).
@@ -66,6 +68,7 @@ func load_settings() -> void:
 	data_collection_decided = bool(cfg.get_value("privacy", "data_collection_decided", false))
 	data_collection_enabled = bool(cfg.get_value("privacy", "data_collection_enabled", false))
 	data_collection_anonymous = bool(cfg.get_value("privacy", "data_collection_anonymous", true))
+	crash_reports_allowed = bool(cfg.get_value("privacy", "crash_reports_allowed", false))
 	if data_collection_enabled and not is_personal_answer(int(cfg.get_value("privacy", "data_collection_answer", 0)), OS.get_name()):
 		data_collection_decided = false
 		data_collection_enabled = false
@@ -108,6 +111,7 @@ func save_settings() -> void:
 	cfg.set_value("privacy", "data_collection_decided", data_collection_decided)
 	cfg.set_value("privacy", "data_collection_enabled", data_collection_enabled)
 	cfg.set_value("privacy", "data_collection_anonymous", data_collection_anonymous)
+	cfg.set_value("privacy", "crash_reports_allowed", crash_reports_allowed)
 	if data_collection_decided:
 		cfg.set_value("privacy", "data_collection_answer", ANSWER_VERSION)
 	cfg.set_value("projects", "favorite_projects", PackedStringArray(favorite_projects))
@@ -122,6 +126,12 @@ func save_settings() -> void:
 func set_data_collection_enabled(enabled: bool) -> void:
 	data_collection_enabled = enabled
 	data_collection_decided = true
+	_apply_data_collection()
+	save_settings()
+
+
+func set_crash_reports_allowed(allowed: bool) -> void:
+	crash_reports_allowed = allowed
 	_apply_data_collection()
 	save_settings()
 
@@ -263,8 +273,9 @@ func should_attach_editor_crash_reporter() -> bool:
 
 func _apply_data_collection() -> void:
 	var agreed := has_data_collection_consent()
-	ProjectSettings.set_setting("application/crash_reporter/enabled", agreed)
-	ProjectSettings.set_setting("application/analytics/enabled", agreed)
+	ProjectSettings.set_setting("application/crash_reporter/enabled", crash_reports_allowed)
+	# HubAnalytics sends the events. Since 0.9.125 the engine reaches the same address and would count every start twice.
+	ProjectSettings.set_setting("application/analytics/enabled", false)
 	data_collection_changed.emit()
 	if not Engine.has_singleton("Analytics"):
 		return
@@ -275,3 +286,6 @@ func _apply_data_collection() -> void:
 		analytics.call("set_consent", agreed)
 	if analytics.has_method("set_anonymous"):
 		analytics.call("set_anonymous", data_collection_anonymous)
+	# The engine keeps no crash dump and starts no reporter without this answer.
+	if analytics.has_method("set_category_consent"):
+		analytics.call("set_category_consent", "crashes", crash_reports_allowed)

@@ -2,6 +2,9 @@
 set -e
 BLAZIUM_ROOT=/opt/blazium
 mkdir -p "$BLAZIUM_ROOT/bin"
+# Hub 0.1.44 and 0.1.45 could put a second crash reporter here. Nothing uses it.
+rm -f "$BLAZIUM_ROOT/engine/bin/crash_reporter" "$BLAZIUM_ROOT/engine/bin/crash_reporter.version"
+rmdir "$BLAZIUM_ROOT/engine/bin" 2>/dev/null || true
 # Ensure blazium → blazium-cli (nfpm may pack a copy; force symlink).
 if [ -f "$BLAZIUM_ROOT/bin/blazium-cli" ]; then
   ln -sfn blazium-cli "$BLAZIUM_ROOT/bin/blazium"

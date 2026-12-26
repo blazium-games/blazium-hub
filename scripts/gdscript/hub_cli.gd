@@ -125,13 +125,17 @@ func _with_crash_reporter(args: PackedStringArray) -> PackedStringArray:
 
 
 func install_root_from_exe() -> String:
-	## Same walk as HubUpdates.install_root() without requiring BLAZIUM.
-	var exe := OS.get_executable_path().strip_edges()
-	if exe.is_empty():
+	return install_root_of(OS.get_executable_path())
+
+
+## The folder that holds bin/ and the Hub's own folder.
+## Windows: <root>/Hub/BlaziumHub.exe. Linux: /opt/blazium/engine/blazium-hub, before 0.1.44 /opt/blazium/bin/blazium-hub.
+static func install_root_of(exe: String) -> String:
+	var path := exe.strip_edges()
+	if path.is_empty():
 		return ""
-	var base := exe.get_base_dir()
-	var leaf := base.get_file().to_lower()
-	if leaf == "hub" or leaf == "bin":
+	var base := path.get_base_dir()
+	if base.get_file().to_lower() in ["hub", "engine", "bin"]:
 		return base.get_base_dir()
 	return base
 

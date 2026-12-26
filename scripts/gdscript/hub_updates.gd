@@ -43,14 +43,7 @@ func install_root() -> String:
 	var env := OS.get_environment("BLAZIUM").strip_edges()
 	if not env.is_empty():
 		return env
-	var exe := OS.get_executable_path()
-	var base := exe.get_base_dir()
-	if base.get_file().to_lower() == "hub":
-		return base.get_base_dir()
-	# linux: /opt/blazium/bin/blazium-hub
-	if base.get_file().to_lower() == "bin":
-		return base.get_base_dir()
-	return base
+	return HubCli.install_root_from_exe()
 
 
 ## True when catalog reports a Hub update (ignores session dismissals).
@@ -153,7 +146,7 @@ func check_after_question(question: Window) -> void:
 	check_and_prompt(false)
 
 
-func _on_question_answered(_enabled: bool, _anonymous: bool) -> void:
+func _on_question_answered(_enabled: bool, _anonymous: bool, _crash_reports: bool) -> void:
 	# The check blocks for a moment. One frame lets the answered question disappear first.
 	await get_tree().process_frame
 	check_and_prompt(false)

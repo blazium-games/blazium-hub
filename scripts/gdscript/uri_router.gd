@@ -67,8 +67,8 @@ func show_hub() -> void:
 	var win := get_window()
 	if win:
 		win.show()
-		win.mode = Window.MODE_WINDOWED
+		if win.mode == Window.MODE_MINIMIZED: # A maximised Hub stays maximised.
+			win.mode = Window.MODE_WINDOWED
 		win.grab_focus()
-	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 	if is_inside_tree():
 		get_tree().set_auto_accept_quit(false)

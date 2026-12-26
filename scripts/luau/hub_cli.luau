@@ -118,7 +118,7 @@ local HubCli = {
 		end
 		local base = exe:get_base_dir()
 		local leaf = string.lower(base:get_file())
-		if leaf == "hub" or leaf == "bin" then
+		if leaf == "hub" or leaf == "engine" or leaf == "bin" then
 			return base:get_base_dir()
 		end
 		return base
