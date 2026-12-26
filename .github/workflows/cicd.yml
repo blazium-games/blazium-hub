@@ -482,6 +482,14 @@ jobs:
               $(cat ../flags/common.txt) $EXTRA \
               compiledb=no verbose=yes
           fi
+          # scons only warns when it leaves a requested module out.
+          for flag in $(grep -oE 'module_[a-z0-9_]+_enabled=yes' <<<"$(cat ../flags/common.txt) $EXTRA"); do
+            define="$(tr '[:lower:]' '[:upper:]' <<<"${flag%=yes}")"
+            if ! grep -qw "$define" modules/modules_enabled.gen.h; then
+              echo "::error::The engine was built without ${flag%_enabled=yes}. Look for 'Disabling' in this log."
+              exit 1
+            fi
+          done
           ls -lh bin/ || true
 
       - name: Verify and seal native runtime symbols before export

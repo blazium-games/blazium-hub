@@ -21,6 +21,11 @@ func test_007_list_cli_candidates_includes_blazium_env() -> void:
 
 func test_007_list_cli_candidates_includes_exe_relative() -> void:
 	var exe_dir := OS.get_executable_path().get_base_dir()
+	for exe in ["/opt/blazium/engine/blazium-hub", "/opt/blazium/bin/blazium-hub"]:
+		assert_eq(HubCli.install_root_of(exe), "/opt/blazium", exe)
+	assert_eq(HubCli.install_root_of("C:/Program Files/Blazium/Hub/BlaziumHub.exe"), "C:/Program Files/Blazium")
+	assert_eq(HubCli.install_root_of("/home/me/hub-build/blazium-hub"), "/home/me/hub-build")
+	assert_eq(HubCli.install_root_of(""), "")
 	var derived := HubCli.install_root_from_exe()
 	var candidates: PackedStringArray = HubCli.list_cli_candidates()
 	assert_true(candidates.size() >= 2, "has candidates")
@@ -98,7 +103,7 @@ func test_007_packaging_shims_exist() -> void:
 	assert_true(iss.contains("InstallKind"), "records InstallKind in registry")
 	assert_true(iss.contains("/INSTALLTOOLCHAIN"), "silent toolchain opt-in")
 	assert_true(iss.contains("/NOANALYTICS"), "silent analytics opt-out")
-	assert_true(iss.contains("Send anonymous crash reports and usage statistics to help improve Blazium"), "analytics task caption")
+	assert_true(iss.contains("Send anonymous usage statistics to help improve Blazium"), "analytics task caption")
 	assert_true(iss.contains("hub_installed"), "posts hub_installed")
 	assert_true(iss.contains("hub_upgraded"), "posts hub_upgraded")
 	assert_true(iss.contains("WinHttp.WinHttpRequest.5.1"), "WinHTTP install analytics")

@@ -11,6 +11,7 @@ const HubText := preload("res://scripts/gdscript/hub_text.gd")
 @onready var close_tray_check: CheckBox = %CloseToTrayCheck
 @onready var data_collection_check: CheckBox = %DataCollectionCheck
 @onready var anonymous_check: CheckBox = %AnonymousCheck
+@onready var crash_reports_check: CheckBox = %CrashReportsCheck
 @onready var check_upgrade_btn: Button = %CheckUpgradeBtn
 @onready var status: Label = %SettingsStatus
 @onready var cli_dialog: FileDialog = %CliFileDialog
@@ -49,6 +50,8 @@ func _ready() -> void:
 	close_tray_check.toggled.connect(_on_tray_toggled)
 	data_collection_check.toggled.connect(_on_data_collection_toggled)
 	anonymous_check.toggled.connect(_on_anonymous_toggled)
+	crash_reports_check.button_pressed = HubSettings.crash_reports_allowed
+	crash_reports_check.toggled.connect(HubSettings.set_crash_reports_allowed)
 	check_upgrade_btn.pressed.connect(_on_check_updates)
 	copy_logs_btn.pressed.connect(_on_copy_logs)
 	clear_logs_btn.pressed.connect(_on_clear_logs)
@@ -99,10 +102,10 @@ func _polish_layout() -> void:
 
 
 func _sync_anonymous_hint() -> void:
-	anonymous_check.tooltip_text = "Turn on crash reports first" if anonymous_check.disabled \
+	anonymous_check.tooltip_text = "Turn on usage statistics first" if anonymous_check.disabled \
 		else "Send reports without your Blazium Games account name"
 	_test_event_btn.disabled = anonymous_check.disabled
-	_test_event_btn.tooltip_text = "Turn on crash reports and usage statistics first" if _test_event_btn.disabled \
+	_test_event_btn.tooltip_text = "Turn on usage statistics first" if _test_event_btn.disabled \
 		else "Sends one event marked as a test and shows the answer"
 
 
@@ -259,6 +262,7 @@ func _refresh_privacy_controls() -> void:
 		return
 	data_collection_check.set_pressed_no_signal(HubSettings.data_collection_enabled)
 	anonymous_check.set_pressed_no_signal(HubSettings.data_collection_anonymous)
+	crash_reports_check.set_pressed_no_signal(HubSettings.crash_reports_allowed)
 	anonymous_check.disabled = not HubSettings.data_collection_enabled
 	_sync_anonymous_hint()
 
@@ -352,7 +356,7 @@ func _on_tray_toggled(pressed: bool) -> void:
 func _on_data_collection_toggled(pressed: bool) -> void:
 	HubSettings.set_data_collection_enabled(pressed)
 	anonymous_check.disabled = not pressed
-	status.text = "Thanks for helping improve Blazium!" if pressed else "Crash reports and usage statistics are turned off."
+	status.text = "Thanks for helping improve Blazium!" if pressed else "Usage statistics are turned off."
 	if HubLog:
 		HubLog.append("Data collection %s" % ("enabled" if pressed else "disabled"))
 

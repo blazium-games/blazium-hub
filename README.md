@@ -73,7 +73,7 @@ The **Dashboard** is for developers who sell or share games on [Blazium Games](h
 - **Overview**: the live version, release channels, recent builds and store page checks.
 - **Publish**: a step-by-step checklist (Ready / To do / Optional), export presets, release channel and notes, then **Export & publish**. Put any earlier build back live or roll a channel back.
 - **Crashes** and **Bug Tickets**: searchable lists from your players. Click one and it opens **in its own window**, so you can keep several side by side: the stack trace with your game's lines highlighted, the player's log and screenshot, and buttons to mark it fixed, close or reopen it, or copy it as Markdown for an issue.
-- **Analytics**: daily players, sessions, retention, achievements and stats in plain words.
+- **Analytics**: daily players, sessions, retention, custom events by build and by day, achievements and stats in plain words.
 
 <p align="center">
   <img src="docs/media/clip_sign_in_dashboard.gif" alt="Signing in and opening the Dashboard" width="760">
@@ -260,7 +260,7 @@ When editing Hub in a full Blazium editor, import [`config/hub_low_end.profile`]
 
 **CI builds a custom Blazium editor + `template_release`** from the newest published `blazium_4.8` build of `blazium-games/blazium`, release or nightly, for Linux and Windows, x86_64 and x86_32, using the allowlist in [`ci/hub_scons.env`](ci/hub_scons.env). [`ci/resolve_engine_build.py`](ci/resolve_engine_build.py) picks that build and stops when it cannot tell:
 
-- `modules_enabled_by_default=no` + GDScript, freetype, text_server_fb, svg, mbedtls, regex, **httpserver**, **remote_control**, **crash_reporter**, **analytics**
+- `modules_enabled_by_default=no` + GDScript, freetype, text_server_fb, svg, mbedtls, **httpserver**, **remote_control**, **crash_reporter**, **analytics**
 - Export-tool editor: baked `editor_app_id=blazium-hub` (do not pass `--app-id` / `--build-id` to the engine)
 - Templates: `disable_3d=yes`, `hub_build=yes`, locked `template_app_id=blazium-hub` plus official crash/analytics URLs, `vulkan=no`, `openxr=no`, `d3d12=no`, `optimize=size`, `lto=full`
 - **No** `template_debug`, tests, Mono, Luau, or JustAMCP in the shipped binary

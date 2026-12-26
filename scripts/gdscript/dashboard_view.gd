@@ -8,12 +8,14 @@ extends VBoxContainer
 ## - Crashes: crash groups; click one to open it in its own window
 ## - Bug Tickets: player reports; click one to open it in its own window
 ##   (log, screenshot, mark fixed/closed/open). Any number can be open at once.
-## - Analytics: headline numbers, event schemas, achievements, stats
+## - Analytics: headline numbers and a chart by day (dashboard_numbers.gd), custom events and their results, achievements, stats
 
 signal connect_games_requested(project_path: String)
 
 const PublishViewScript := preload("res://scripts/gdscript/publish_view.gd")
 const DetailWindowScript := preload("res://scripts/gdscript/dashboard_detail_window.gd")
+const Numbers := preload("res://scripts/gdscript/dashboard_numbers.gd")
+const DayChart := preload("res://scripts/gdscript/dashboard_day_chart.gd")
 const ICON := preload("res://small_icon.svg")
 const HEADER_FONT := preload("res://assets/DMSans-ExtraBold.ttf")
 
@@ -76,12 +78,23 @@ var _bug_search: LineEdit
 var _bug_filter_buttons: Dictionary = {}
 var _bug_count_label: Label
 var _analytics_tiles: HFlowContainer
+var _numbers_label: Label
+var _numbers_open_btn: Button
+var _day_option: OptionButton
+var _day_chart: DayChart
+var _number_rows: Array = []
 var _levels_summary_label: Label
 var _levels_open_btn: Button
 var _levels_tree: Tree
 var _economy_alert_label: Label
 var _economy_tree: Tree
-var _schemas_tree: Tree
+var _events_note: Label
+var _events_tree: Tree
+var _event_title: Label
+var _event_note: Label
+var _event_builds_tree: Tree
+var _event_days_tree: Tree
+var _event_shown := ""
 var _achievements_tree: Tree
 var _stats_tree: Tree
 
@@ -424,7 +437,7 @@ func _make_tree(columns: Array, min_height: float) -> Tree:
 	return t
 
 
-func _tile(title: String, value: String) -> PanelContainer:
+func _tile(title: String, value: String, note: String = "") -> PanelContainer:
 	var p := PanelContainer.new()
 	p.custom_minimum_size = Vector2(150, 0)
 	var sb := StyleBoxFlat.new()
@@ -445,6 +458,14 @@ func _tile(title: String, value: String) -> PanelContainer:
 	t.add_theme_font_size_override("font_size", 13)
 	t.add_theme_color_override("font_color", COLOR_MUTED)
 	col.add_child(t)
+	if not note.is_empty():
+		var n := Label.new()
+		n.text = note
+		n.custom_minimum_size.x = 190
+		n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		n.add_theme_font_size_override("font_size", 12)
+		n.add_theme_color_override("font_color", COLOR_MUTED)
+		col.add_child(n)
 	return p
 
 
@@ -542,10 +563,36 @@ func _hint_label() -> Label:
 func _build_analytics() -> Control:
 	var page := _scroll_page("Analytics")
 	var col: VBoxContainer = page[1]
+	var numbers_hdr := HBoxContainer.new()
+	numbers_hdr.add_theme_constant_override("separation", 10)
+	col.add_child(numbers_hdr)
+	_numbers_label = Label.new()
+	_numbers_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_numbers_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_numbers_label.add_theme_color_override("font_color", COLOR_MUTED)
+	numbers_hdr.add_child(_numbers_label)
+	_numbers_open_btn = Button.new()
+	_numbers_open_btn.text = "Open Full Analytics on the Website"
+	_numbers_open_btn.tooltip_text = "Funnels, economy, levels, groups, dashboards and alerts"
+	_numbers_open_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_numbers_open_btn.disabled = true
+	_numbers_open_btn.pressed.connect(func():
+		var sess := _session()
+		var url := Numbers.web_url(_game_uid)
+		if sess != null and not url.is_empty():
+			sess.open_external_url(url))
+	numbers_hdr.add_child(_numbers_open_btn)
 	_analytics_tiles = HFlowContainer.new()
 	_analytics_tiles.add_theme_constant_override("h_separation", 10)
 	_analytics_tiles.add_theme_constant_override("v_separation", 10)
 	col.add_child(_analytics_tiles)
+	_day_option = OptionButton.new()
+	_day_option.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_day_option.tooltip_text = "The number that the chart shows for each day"
+	_day_option.item_selected.connect(func(i: int): _day_chart.show_row(_number_rows[_day_option.get_item_id(i)]))
+	col.add_child(_day_option)
+	_day_chart = DayChart.new()
+	col.add_child(_day_chart)
 	var levels_hdr := HBoxContainer.new()
 	levels_hdr.add_theme_constant_override("separation", 10)
 	col.add_child(levels_hdr)
@@ -595,9 +642,25 @@ func _build_analytics() -> Control:
 	col.add_child(_heading("Stats"))
 	_stats_tree = _make_tree([["Stat", 3], ["Value", 1]], 110)
 	col.add_child(_stats_tree)
-	col.add_child(_heading("Event schemas"))
-	_schemas_tree = _make_tree([["Event", 2], ["Fields", 3]], 110)
-	col.add_child(_schemas_tree)
+	col.add_child(_heading("Custom events"))
+	_events_note = _hint_label()
+	_events_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_events_note.clip_text = false
+	_events_note.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	col.add_child(_events_note)
+	_events_tree = _make_tree([["Event", 3], ["Count", 1], ["Devices", 1], ["Did not fit", 1], ["Fields", 4]], 110)
+	_events_tree.item_mouse_selected.connect(func(_pos, _btn): _show_selected_event())
+	_events_tree.item_activated.connect(_show_selected_event)
+	col.add_child(_events_tree)
+	_event_title = _heading("")
+	col.add_child(_event_title)
+	_event_note = _hint_label()
+	col.add_child(_event_note)
+	_event_builds_tree = _make_tree([["Build", 3], ["Value", 2], ["Count", 1], ["Devices", 1]] + EVENT_NUMBER_COLUMNS, 110)
+	col.add_child(_event_builds_tree)
+	_event_days_tree = _make_tree([["Day (UTC)", 3], ["Value", 2], ["Count", 1]] + EVENT_NUMBER_COLUMNS, 110)
+	col.add_child(_event_days_tree)
+	_clear_event_result()
 	return page[0]
 
 
@@ -624,8 +687,84 @@ static func human_size(n: Variant) -> String:
 	return "%.0f KB" % (v / 1024.0)
 
 
-## The service names a custom event with this field. `name` is empty.
-const SCHEMA_NAME := "event_name"
+const EVENT_DAYS := 30
+const EVENT_NUMBER_COLUMNS := [["Average", 1], ["p50", 1], ["p95", 1], ["Lowest", 1], ["Highest", 1]]
+## The newest days of an event that fit on the page. The website shows all of them.
+const EVENT_DAY_ROWS := 14
+
+
+static func event_field_names(event: Dictionary) -> String:
+	var names := PackedStringArray()
+	for f in list_from(event.get("fields", []), "fields"):
+		names.append(str(f.get("name", "")) if typeof(f) == TYPE_DICTIONARY else str(f))
+	return ", ".join(names)
+
+
+static func event_did_not_fit(event: Dictionary) -> int:
+	var failures: Variant = event.get("failures", null)
+	if typeof(failures) != TYPE_DICTIONARY:
+		return 0
+	return int(failures.get("stored", 0)) + int(failures.get("refused", 0))
+
+
+## The service sends complete = false when it could not work out the numbers. They are not 0 then.
+static func event_numbers_known(answer: Variant) -> bool:
+	return typeof(answer) == TYPE_DICTIONARY and bool(answer.get("complete", true))
+
+
+static func event_rows_from(answer: Variant) -> Array:
+	var known := event_numbers_known(answer)
+	var rows: Array = []
+	for e in list_from(answer, "events"):
+		if typeof(e) != TYPE_DICTIONARY:
+			continue
+		rows.append({
+			"name": str(e.get("name", "")),
+			"count": economy_number(e.get("count", 0)) if known else "—",
+			"devices": economy_number(e.get("unique_devices", 0)) if known else "—",
+			"did_not_fit": str(event_did_not_fit(e)) if known else "—",
+			"fields": event_field_names(e),
+		})
+	return rows
+
+
+static func event_number(value: Variant) -> String:
+	return "—" if value == null else economy_number(value)
+
+
+## One row for the event in each group ("builds" or "daily"), then one row for each number field.
+static func event_result_rows(event: Variant, group: String) -> Array:
+	if not event_numbers_known(event):
+		return []
+	var key := "build_id" if group == "builds" else "day"
+	var fields := {}
+	for r in list_from(event.get("results", []), "results"):
+		if typeof(r) != TYPE_DICTIONARY:
+			continue
+		for part in list_from(r.get(group, []), group):
+			if typeof(part) == TYPE_DICTIONARY:
+				fields.get_or_add(str(part.get(key, "")), []).append([str(r.get("field", "")), part])
+	var groups := list_from(event.get(group, []), group).filter(func(g): return typeof(g) == TYPE_DICTIONARY)
+	if group == "daily":
+		groups = groups.filter(func(g): return int(g.get("count", 0)) > 0)
+		groups.reverse()
+		groups = groups.slice(0, EVENT_DAY_ROWS)
+	var rows: Array = []
+	for g in groups:
+		var id := str(g.get(key, ""))
+		rows.append({
+			"group": id if not id.is_empty() else "No build given",
+			"value": "All events",
+			"count": economy_number(g.get("count", 0)),
+			"devices": economy_number(g.get("unique_devices", 0)),
+			"avg": "", "p50": "", "p95": "", "min": "", "max": "",
+		})
+		for f in fields.get(id, []):
+			var row := {"group": "", "value": f[0], "count": economy_number(f[1].get("count", 0)), "devices": ""}
+			for k in ["avg", "p50", "p95", "min", "max"]:
+				row[k] = event_number(f[1].get(k, null))
+			rows.append(row)
+	return rows
 
 
 static func economy_web_url(game_uid: String) -> String:
@@ -973,25 +1112,46 @@ func _on_detail_record_changed(kind: String, _record_id: String) -> void:
 			_load_overview()
 
 
-func _load_analytics() -> void:
-	var an: Variant = await _fetch("/private/games/%s/analytics")
-	var lv: Variant = await _fetch("/private/games/%s/analytics/levels")
-	var econ: Variant = await _fetch("/private/games/%s/analytics/economy")
-	var sch := list_from(await _fetch("/private/games/%s/analytics/schemas"), "schemas")
-	var ach := list_from(await _fetch("/private/games/%s/achievements"), "achievements")
-	var st := list_from(await _fetch("/private/games/%s/stats"), "stats")
+func _ask_numbers(uid: String, names: Array) -> Dictionary:
+	var body := Numbers.query_body(uid, names, Time.get_unix_time_from_system())
+	return await HubSession.api_request_async(HTTPClient.METHOD_POST, "/private/analytics/query", body)
+
+
+func _load_numbers() -> void:
+	var uid := _game_uid
+	var res: Dictionary = await _ask_numbers(uid, Numbers.NUMBERS)
+	# People without access to the sales see the other numbers.
+	var sales: Dictionary = await _ask_numbers(uid, Numbers.SALES)
+	var coverage: Variant = await _fetch("/private/games/%s/analytics/coverage")
+	if uid != _game_uid:
+		return
+	var answer: Variant = res.get("data", null) if bool(res.get("ok", false)) else null
+	_number_rows = Numbers.rows_from(answer, coverage)
+	if bool(sales.get("ok", false)):
+		_number_rows.append_array(Numbers.rows_from(sales.get("data", null), coverage))
+	_numbers_open_btn.disabled = uid.is_empty()
+	_numbers_label.text = Numbers.period_text(answer) if answer != null else "The numbers could not be loaded: %s" % str(res.get("error", "unknown error"))
 	for c in _analytics_tiles.get_children():
 		c.queue_free()
-	if typeof(an) == TYPE_DICTIONARY:
-		for k in an.keys():
-			var v: Variant = an[k]
-			if typeof(v) in [TYPE_INT, TYPE_FLOAT, TYPE_STRING]:
-				_analytics_tiles.add_child(_tile(pretty_key(str(k)), str(v)))
-	if _analytics_tiles.get_child_count() == 0:
-		var none := Label.new()
-		none.text = "No analytics yet. They show up once players start sessions."
-		none.add_theme_color_override("font_color", COLOR_MUTED)
-		_analytics_tiles.add_child(none)
+	_day_option.clear()
+	for i in _number_rows.size():
+		var row: Dictionary = _number_rows[i]
+		_analytics_tiles.add_child(_tile(row["title"], row["text"], row["note"]))
+		if row["points"].any(func(p): return p["value"] != null):
+			_day_option.add_item("%s by day" % row["title"], i)
+	var drawn := _day_option.item_count > 0
+	_day_option.visible = drawn
+	_day_chart.visible = drawn
+	_day_chart.show_row(_number_rows[_day_option.get_item_id(0)] if drawn else {})
+
+
+func _load_analytics() -> void:
+	await _load_numbers()
+	var lv: Variant = await _fetch("/private/games/%s/analytics/levels")
+	var econ: Variant = await _fetch("/private/games/%s/analytics/economy")
+	var events: Variant = await _fetch("/private/games/%%s/analytics/events?days=%d" % EVENT_DAYS)
+	var ach := list_from(await _fetch("/private/games/%s/achievements"), "achievements")
+	var st := list_from(await _fetch("/private/games/%s/stats"), "stats")
 	_levels_open_btn.disabled = _game_uid.is_empty()
 	_levels_summary_label.text = level_highlight_summary(lv)
 	var level_rows := list_from(lv, "levels")
@@ -1007,4 +1167,44 @@ func _load_analytics() -> void:
 	_fill_tree(_economy_tree, economy_rows_from(econ), ["currency", "earned", "spent", "net", "avg_balance", "source_label", "hint"], "No economy events yet (send currency_earned, currency_spent, item_acquired, or item_used)")
 	_fill_tree(_achievements_tree, ach, [func(a): return a.get("name", a.get("title", "")), "unlocked_by"], "No achievements defined")
 	_fill_tree(_stats_tree, st, [func(x): return pretty_key(str(x.get("name", ""))), "value"], "No stats defined")
-	_fill_tree(_schemas_tree, sch, [SCHEMA_NAME, func(s): return ", ".join(PackedStringArray(list_from(s.get("fields", []), "fields").map(func(f): return str(f))))], "No custom event schemas")
+	_fill_tree(_events_tree, event_rows_from(events), ["name", "count", "devices", "did_not_fit", "fields"], "No custom events yet" if events != null else "Couldn't load the custom events")
+	_events_note.text = "The last %d days. Click an event to see its results by build and by day." % EVENT_DAYS
+	if events != null and not event_numbers_known(events):
+		_events_note.text = "The service could not work out the numbers right now. Try again later."
+	_clear_event_result()
+
+
+func _clear_event_result() -> void:
+	_event_shown = ""
+	for c in [_event_title, _event_note, _event_builds_tree, _event_days_tree]:
+		c.visible = false
+
+
+func _show_selected_event() -> void:
+	var it := _events_tree.get_selected()
+	if it == null or typeof(it.get_metadata(0)) != TYPE_DICTIONARY:
+		return
+	await show_event(str(it.get_metadata(0).get("name", "")))
+
+
+func show_event(event_name: String) -> void:
+	_clear_event_result()
+	_event_shown = event_name
+	var game := _game_uid
+	_event_title.text = "Results of %s" % event_name
+	_event_title.visible = true
+	_event_note.text = "Loading…"
+	_event_note.visible = true
+	var event: Variant = await _fetch("/private/games/%%s/analytics/events/%s?days=%d" % [event_name.uri_encode().replace("%", "%%"), EVENT_DAYS])
+	# Another event or game was chosen while this one was loading.
+	if _event_shown != event_name or _game_uid != game:
+		return
+	if not event_numbers_known(event):
+		_event_note.text = "The results could not be loaded. Try again later."
+		return
+	_event_note.text = "By build, and by day for the last %d days with events." % EVENT_DAY_ROWS
+	var numbers := ["avg", "p50", "p95", "min", "max"]
+	_fill_tree(_event_builds_tree, event_result_rows(event, "builds"), ["group", "value", "count", "devices"] + numbers, "No events in the last %d days" % EVENT_DAYS)
+	_fill_tree(_event_days_tree, event_result_rows(event, "daily"), ["group", "value", "count"] + numbers, "No events in the last %d days" % EVENT_DAYS)
+	_event_builds_tree.visible = true
+	_event_days_tree.visible = true

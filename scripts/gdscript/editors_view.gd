@@ -56,7 +56,7 @@ func _style_column_headers() -> void:
 
 
 func _ready() -> void:
-	if HubSelfTest != null and HubSelfTest.active:
+	if (HubSelfTest != null and HubSelfTest.active) or HubRemoteSecret.ensure_only:
 		return
 	_style_column_headers()
 	channel_option.clear()

@@ -29,7 +29,7 @@ func test_021_demo_cli_and_api_data() -> void:
 	assert_true(bool(games["ok"]))
 	assert_eq((games["data"] as Array).size(), 3)
 	var uid := str(games["data"][0]["uid"])
-	for tail in ["lint", "channels", "builds", "crashes", "bugs", "analytics", "analytics/economy", "achievements", "stats", "analytics/schemas"]:
+	for tail in ["lint", "channels", "builds", "crashes", "bugs", "analytics", "analytics/economy", "achievements", "stats", "analytics/events", "analytics/events/match_end"]:
 		var res: Dictionary = demo.api_response(HTTPClient.METHOD_GET, "/private/games/%s/%s" % [uid, tail])
 		assert_true(bool(res["ok"]), tail)
 	var econ: Dictionary = demo.api_response(HTTPClient.METHOD_GET, "/private/games/%s/analytics/economy" % uid)["data"]
@@ -45,8 +45,8 @@ func test_021_demo_cli_and_api_data() -> void:
 	assert_true(str(econ_rows[2]["hint"]).contains("gold"))
 	assert_true(DashboardView.economy_alert_text(econ).contains("exploit"))
 	assert_eq(DashboardView.economy_web_url(uid), "https://blazium.games/edit/%s/analytics/economy" % uid.uri_encode())
-	var schemas: Array = demo.api_response(HTTPClient.METHOD_GET, "/private/games/%s/analytics/schemas" % uid)["data"]
-	assert_eq(schemas.map(func(s): return str(s.get(DashboardView.SCHEMA_NAME, ""))), ["level_start", "level_complete", "purchase"])
+	var events: Dictionary = demo.api_response(HTTPClient.METHOD_GET, "/private/games/%s/analytics/events?days=30" % uid)["data"]
+	assert_eq(DashboardView.event_rows_from(events).map(func(e): return e["name"]), ["match_end", "boss_defeated", "photo_taken"])
 	var put: Dictionary = demo.api_response(HTTPClient.METHOD_PUT, "/private/games/%s/bugs/bug-1" % uid, {"status": "fixed"})
 	assert_true(bool(put["data"].get("demo", false)))
 	demo.free()

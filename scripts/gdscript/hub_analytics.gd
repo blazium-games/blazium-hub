@@ -1,8 +1,8 @@
 extends Node
 ## Sends the Hub's own session events, and only after the person agreed.
 ##
-## The engine's Analytics.flush() adds /v1/events to the address compiled into
-## the Hub, and the service has no such route. So the Hub sends its events itself.
+## The engine's own sender stays off (see HubSettings), so each start counts once
+## and only the fields below are sent.
 
 const ENDPOINT := "https://api.blazium.online/api/v1/public/events"
 const PENDING_PATH := "user://analytics/hub_events.json"
@@ -81,12 +81,12 @@ func send_test() -> String:
 	if _is_quiet_run():
 		return "Demo mode sends nothing."
 	if not HubSettings.has_data_collection_consent():
-		return "Turn on crash reports and usage statistics first."
+		return "Turn on usage statistics first."
 	var body := make_batch([make_event("ui_action", random_id(), {"action": "hub_test_event"})])
 	body["editor_test"] = true
 	var res := await _post(body)
 	if not HubSettings.has_data_collection_consent():
-		return "Stopped, because crash reports and usage statistics are turned off."
+		return "Stopped, because usage statistics are turned off."
 	return answer_text(res)
 
 

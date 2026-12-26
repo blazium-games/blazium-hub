@@ -61,13 +61,16 @@ var _dashboard_view: VBoxContainer = null
 var _learn_view: VBoxContainer = null
 var _addons_view: VBoxContainer = null
 var _connect_wizard: ConfirmationDialog = null
-var _bug_dialog: ConfirmationDialog = null
+var _bug_dialog: BugReportDialogScript = null
 var _data_question: ConfirmationDialog = null
 var _layout_queued := false
 
 
 func _ready() -> void:
 	if HubSelfTest != null and HubSelfTest.active:
+		return
+	# The package runs this once to write a file. It must not load news, templates or updates.
+	if HubRemoteSecret.ensure_only:
 		return
 	_setup_extended_pages()
 	_build_header()
@@ -163,6 +166,7 @@ func _setup_extended_pages() -> void:
 	_connect_wizard = ConnectGamesWizardScript.new()
 	add_child(_connect_wizard)
 	_bug_dialog = BugReportDialogScript.new()
+	_bug_dialog.sent.connect(_on_error)
 	add_child(_bug_dialog)
 
 
@@ -435,9 +439,10 @@ func _maybe_show_data_collection_prompt() -> void:
 	prompt.set_anonymous(HubSettings.data_collection_anonymous)
 
 
-func _on_data_collection_consent(enabled: bool, anonymous: bool) -> void:
+func _on_data_collection_consent(enabled: bool, anonymous: bool, crash_reports: bool) -> void:
 	HubSettings.set_data_collection_enabled(enabled)
 	HubSettings.set_data_collection_anonymous(anonymous)
+	HubSettings.set_crash_reports_allowed(crash_reports)
 	if HubLog:
 		HubLog.append("Data collection %s" % ("enabled" if enabled else "disabled"))
 		if enabled:

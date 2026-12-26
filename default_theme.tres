@@ -1,7 +1,8 @@
-[gd_resource type="Theme" load_steps=27 format=3 uid="uid://57b1m6dp53ek"]
+[gd_resource type="Theme" load_steps=28 format=3 uid="uid://57b1m6dp53ek"]
 
 [ext_resource type="FontFile" uid="uid://b612u8fpchism" path="res://assets/DMSans-ExtraBold.ttf" id="1_3taad"]
 [ext_resource type="Texture2D" uid="uid://dluwmjqylqpxu" path="res://assets/icons/close.svg" id="1_7j863"]
+[ext_resource type="Texture2D" path="res://assets/icons/checkbox_unchecked.svg" id="1_unchk"]
 [ext_resource type="FontFile" uid="uid://c1y045upjdih7" path="res://assets/Inter_18pt-Regular.ttf" id="2_3taad"]
 [ext_resource type="FontFile" uid="uid://brnagmsag8n28" path="res://assets/Inter_18pt-SemiBold.ttf" id="3_50bnw"]
 
@@ -341,6 +342,8 @@ CheckBox/colors/font_hover_color = Color(1, 1, 1, 1)
 CheckBox/colors/font_hover_pressed_color = Color(1, 1, 1, 1)
 CheckBox/colors/font_pressed_color = Color(0.941176, 0.913725, 1, 1)
 CheckBox/constants/h_separation = 8
+CheckBox/icons/unchecked = ExtResource("1_unchk")
+CheckBox/icons/unchecked_disabled = ExtResource("1_unchk")
 CheckButton/constants/outline_size = 1
 CheckButton/fonts/font = ExtResource("3_50bnw")
 FilledButton/base_type = &"Button"

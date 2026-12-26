@@ -82,7 +82,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Name: "installgames"; Description: "Download and install BlaziumLauncher into {autopf}\Blazium\Games"; GroupDescription: "Optional tools:"; Flags: unchecked
 ; Shown only while the Hub has no saved answer. Left unticked, the Hub asks at first start.
 ; Not named "analytics": Setup would restore the old box, which was ticked for everybody.
-Name: "shareusage"; Description: "Send anonymous crash reports and usage statistics to help improve Blazium"; GroupDescription: "Privacy:"; Flags: unchecked; Check: not HubAnalyticsDecided
+Name: "shareusage"; Description: "Send anonymous usage statistics to help improve Blazium"; GroupDescription: "Privacy:"; Flags: unchecked; Check: not HubAnalyticsDecided
 
 [Dirs]
 ; Inheritable modify so a normal-user Hub can install editors and apply updates.
