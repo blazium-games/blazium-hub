@@ -91,10 +91,25 @@ func _declined_editor_versions() -> Array:
 	return []
 
 
+func _is_installed(item: Dictionary) -> bool:
+	if not str(item.get("current_version", "")).is_empty():
+		return true
+	# The CLI cannot name the version of a toolchain that it did not install itself.
+	return str(item.get("product", "")) == "toolchain" and FileAccess.file_exists(toolchain_path())
+
+
+func toolchain_path() -> String:
+	if OS.get_name() == "Windows":
+		return install_root().path_join("blazium-toolchain.exe")
+	return install_root().path_join("bin/blazium-toolchain")
+
+
 ## Build ordered update prompt queue. Skips CLI and crash reporter when a Hub
 ## update is outstanding — Hub ships the newest CLI and sidecar. Toolchain
 ## stays queued because Hub does not bundle it. Skips templates when the editor
 ## was declined this session or its latest version was previously declined.
+## Toolchain and templates are extras. Only an installed one gets an update question,
+## the others are under Editors, "Modify Components".
 func build_update_queue(products: Array, dismissed: Dictionary, declined_editor_versions: Array = []) -> Array:
 	var hub_outstanding := hub_update_outstanding(products)
 	var queue: Array = []
@@ -105,6 +120,8 @@ func build_update_queue(products: Array, dismissed: Dictionary, declined_editor_
 			continue
 		var item: Variant = _find_product_status(products, name)
 		if item == null:
+			continue
+		if name in ["toolchain", "templates"] and not _is_installed(item):
 			continue
 		if name == "editor" and _version_declined(str(item.get("latest_version", "")), declined_editor_versions):
 			continue
@@ -128,11 +145,12 @@ func prompt_ok_button(product: String) -> String:
 
 func prompt_body(product: String, latest: String, current: String) -> String:
 	var label := str(PRODUCT_LABELS.get(product, product))
-	var cur_ed := current if not current.is_empty() else "(no default editor)"
 	if product == "editor":
-		return "%s version %s is now available, want to install it? Current version is %s" % [label, latest, cur_ed]
+		if current.is_empty():
+			return "Do you want to install %s %s?" % [label, latest]
+		return "%s version %s is now available, want to install it? Current version is %s" % [label, latest, current]
 	if product == "templates":
-		return "Install export templates for version %s? Current version is %s" % [latest, cur_ed]
+		return "Install export templates for version %s? Current version is %s" % [latest, current]
 	var cur := current if not current.is_empty() else "(unknown)"
 	return "%s %s is available (current %s). Update now?" % [label, latest, cur]
 
