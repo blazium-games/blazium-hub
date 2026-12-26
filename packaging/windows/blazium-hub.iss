@@ -515,7 +515,6 @@ begin
   ForceDirectories(ExtractFileDir(HubSettingsPath));
   SetIniString('privacy', 'data_collection_decided', 'true', HubSettingsPath);
   SetIniString('privacy', 'data_collection_enabled', 'true', HubSettingsPath);
-  SetIniString('privacy', 'data_collection_anonymous', 'true', HubSettingsPath);
   SetIniString('privacy', 'data_collection_answer', '2', HubSettingsPath);
   Log('Saved Hub analytics consent path=' + HubSettingsPath);
 end;

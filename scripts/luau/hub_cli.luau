@@ -63,13 +63,6 @@ local HubCli = {
 		if consent and consent ~= "" then
 			table.insert(args, "--analytics=" .. consent)
 		end
-		local mode = HubSettings:editor_analytics_mode()
-		if mode and mode ~= "" then
-			table.insert(args, "--analytics-mode=" .. mode)
-		end
-		if HubSettings.data_collection_decided and not HubSettings.data_collection_enabled then
-			table.insert(args, "--no-crash-reporter")
-		end
 		return args
 	end,
 
@@ -77,11 +70,14 @@ local HubCli = {
 		for _, v in ipairs(self:data_collection_cli_args()) do
 			table.insert(args, v)
 		end
-		if HubSettings == nil or HubSettings:should_attach_editor_crash_reporter() then
+		if HubSettings ~= nil and HubSettings.crash_reports_allowed then
 			local extra = self:crash_reporter_cli_args_for(OS.get_executable_path():get_base_dir())
 			for _, v in ipairs(extra) do
 				table.insert(args, v)
 			end
+		else
+			-- Without this, blazium-cli attaches the Hub's crash reporter by itself.
+			table.insert(args, "--no-crash-reporter")
 		end
 		return args
 	end,

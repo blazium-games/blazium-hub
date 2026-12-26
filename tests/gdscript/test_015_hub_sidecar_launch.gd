@@ -36,38 +36,30 @@ func test_015_sidecar_path_and_launch_args_when_present() -> void:
 	DirAccess.remove_absolute(dir)
 
 
-func test_015_data_collection_cli_args_accepted() -> void:
-	var prev_decided: bool = HubSettings.data_collection_decided
-	var prev_enabled: bool = HubSettings.data_collection_enabled
-	var prev_anonymous: bool = HubSettings.data_collection_anonymous
-	HubSettings.data_collection_decided = true
-	HubSettings.data_collection_enabled = true
-	HubSettings.data_collection_anonymous = true
-	var args := HubCli.data_collection_cli_args()
-	assert_eq(args.size(), 2, "consent + mode")
-	assert_eq(args[0], "--analytics=accepted")
-	assert_eq(args[1], "--analytics-mode=anonymous")
-	HubSettings.data_collection_decided = prev_decided
-	HubSettings.data_collection_enabled = prev_enabled
-	HubSettings.data_collection_anonymous = prev_anonymous
+## Every answer: decided, usage statistics, crash reports.
+func test_015_the_editor_gets_only_what_was_agreed_for_it() -> void:
+	var prev: Array = [HubSettings.data_collection_decided, HubSettings.data_collection_enabled, HubSettings.crash_reports_allowed]
+	for answer: Array in [[false, false, false], [true, true, false], [true, true, true], [true, false, false], [true, false, true]]:
+		HubSettings.data_collection_decided = answer[0]
+		HubSettings.data_collection_enabled = answer[1]
+		HubSettings.crash_reports_allowed = answer[2]
+		for command: String in ["open", "run", "load"]:
+			var launch := HubCli._with_editor_launch_args(PackedStringArray([command, "/proj"]))
+			var line := " ".join(launch)
+			assert_true(line.begins_with(command + " /proj"), line)
+			assert_false(line.contains("accepted"), "never a yes for the editor: %s" % line)
+			assert_false(line.contains("--analytics-mode"), line)
+			assert_eq(launch.has("--analytics=declined"), answer[0] and not answer[1], line)
+			assert_eq(launch.has("--no-crash-reporter"), not answer[2], line)
+			if not answer[2]:
+				assert_false(launch.has("--crash-reporter"), line)
+	HubSettings.data_collection_decided = prev[0]
+	HubSettings.data_collection_enabled = prev[1]
+	HubSettings.crash_reports_allowed = prev[2]
 
 
-func test_015_data_collection_cli_args_declined() -> void:
-	var prev_decided: bool = HubSettings.data_collection_decided
-	var prev_enabled: bool = HubSettings.data_collection_enabled
-	var prev_anonymous: bool = HubSettings.data_collection_anonymous
-	HubSettings.data_collection_decided = true
-	HubSettings.data_collection_enabled = false
-	var args := HubCli.data_collection_cli_args()
-	assert_eq(args.size(), 2, "declined + no sidecar")
-	assert_eq(args[0], "--analytics=declined")
-	assert_eq(args[1], "--no-crash-reporter")
-	var launch := HubCli._with_editor_launch_args(PackedStringArray(["open", "/proj"]))
-	assert_eq(launch[0], "open")
-	assert_eq(launch[1], "/proj")
-	assert_eq(launch[2], "--analytics=declined")
-	assert_eq(launch[3], "--no-crash-reporter")
-	assert_eq(launch.size(), 4, "declined does not append --crash-reporter")
-	HubSettings.data_collection_decided = prev_decided
-	HubSettings.data_collection_enabled = prev_enabled
-	HubSettings.data_collection_anonymous = prev_anonymous
+func test_015_no_choice_that_contradicts_anonymous() -> void:
+	var event: Dictionary = preload("res://scripts/gdscript/hub_analytics.gd").make_event("x", "s")
+	assert_true(event["anonymous"], "always anonymous")
+	for path: String in ["res://scenes/views/settings.tscn", "res://scenes/views/data_collection_prompt.tscn"]:
+		assert_false(FileAccess.get_file_as_string(path).contains("nonymous"), path)

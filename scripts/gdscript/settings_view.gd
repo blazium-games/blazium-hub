@@ -10,7 +10,6 @@ const HubText := preload("res://scripts/gdscript/hub_text.gd")
 @onready var set_install_btn: Button = %SetInstallPathBtn
 @onready var close_tray_check: CheckBox = %CloseToTrayCheck
 @onready var data_collection_check: CheckBox = %DataCollectionCheck
-@onready var anonymous_check: CheckBox = %AnonymousCheck
 @onready var crash_reports_check: CheckBox = %CrashReportsCheck
 @onready var check_upgrade_btn: Button = %CheckUpgradeBtn
 @onready var status: Label = %SettingsStatus
@@ -39,8 +38,6 @@ func _ready() -> void:
 		if c:
 			c.visible = close_tray_check.visible
 	data_collection_check.button_pressed = HubSettings.data_collection_enabled
-	anonymous_check.button_pressed = HubSettings.data_collection_anonymous
-	anonymous_check.disabled = not HubSettings.data_collection_enabled
 	browse_cli_btn.pressed.connect(func(): cli_dialog.popup_centered_ratio(0.6))
 	cli_dialog.file_selected.connect(_on_cli_selected)
 	browse_install_btn.pressed.connect(func(): install_dir_dialog.popup_centered_ratio(0.6))
@@ -49,7 +46,6 @@ func _ready() -> void:
 	set_install_btn.pressed.connect(_on_set_install)
 	close_tray_check.toggled.connect(_on_tray_toggled)
 	data_collection_check.toggled.connect(_on_data_collection_toggled)
-	anonymous_check.toggled.connect(_on_anonymous_toggled)
 	crash_reports_check.button_pressed = HubSettings.crash_reports_allowed
 	crash_reports_check.toggled.connect(HubSettings.set_crash_reports_allowed)
 	check_upgrade_btn.pressed.connect(_on_check_updates)
@@ -96,15 +92,13 @@ func _polish_layout() -> void:
 	_test_event_btn.text = "Send a test event"
 	_test_event_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_test_event_btn.pressed.connect(_on_send_test_event)
-	anonymous_check.add_sibling(_test_event_btn)
-	_sync_anonymous_hint()
-	data_collection_check.toggled.connect(func(_on): _sync_anonymous_hint())
+	data_collection_check.add_sibling(_test_event_btn)
+	_sync_test_event_btn()
+	data_collection_check.toggled.connect(func(_on): _sync_test_event_btn())
 
 
-func _sync_anonymous_hint() -> void:
-	anonymous_check.tooltip_text = "Turn on usage statistics first" if anonymous_check.disabled \
-		else "Send reports without your Blazium Games account name"
-	_test_event_btn.disabled = anonymous_check.disabled
+func _sync_test_event_btn() -> void:
+	_test_event_btn.disabled = not HubSettings.data_collection_enabled
 	_test_event_btn.tooltip_text = "Turn on usage statistics first" if _test_event_btn.disabled \
 		else "Sends one event marked as a test and shows the answer"
 
@@ -258,20 +252,18 @@ func _on_visibility_changed() -> void:
 
 
 func _refresh_privacy_controls() -> void:
-	if data_collection_check == null or anonymous_check == null or HubSettings == null:
+	if data_collection_check == null or HubSettings == null:
 		return
 	data_collection_check.set_pressed_no_signal(HubSettings.data_collection_enabled)
-	anonymous_check.set_pressed_no_signal(HubSettings.data_collection_anonymous)
 	crash_reports_check.set_pressed_no_signal(HubSettings.crash_reports_allowed)
-	anonymous_check.disabled = not HubSettings.data_collection_enabled
-	_sync_anonymous_hint()
+	_sync_test_event_btn()
 
 
 func _on_send_test_event() -> void:
 	_test_event_btn.disabled = true
 	status.text = "Sending a test event…"
 	status.text = await HubAnalytics.send_test()
-	_sync_anonymous_hint()
+	_sync_test_event_btn()
 	if HubLog:
 		HubLog.append(status.text)
 
@@ -355,17 +347,9 @@ func _on_tray_toggled(pressed: bool) -> void:
 
 func _on_data_collection_toggled(pressed: bool) -> void:
 	HubSettings.set_data_collection_enabled(pressed)
-	anonymous_check.disabled = not pressed
 	status.text = "Thanks for helping improve Blazium!" if pressed else "Usage statistics are turned off."
 	if HubLog:
 		HubLog.append("Data collection %s" % ("enabled" if pressed else "disabled"))
-
-
-func _on_anonymous_toggled(pressed: bool) -> void:
-	HubSettings.set_data_collection_anonymous(pressed)
-	status.text = "Reports will be anonymous." if pressed else "Reports will not be anonymous."
-	if HubLog:
-		HubLog.append("Data collection %s" % ("anonymous" if pressed else "identified"))
 
 
 func _on_check_updates() -> void:

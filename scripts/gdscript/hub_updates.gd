@@ -146,7 +146,7 @@ func check_after_question(question: Window) -> void:
 	check_and_prompt(false)
 
 
-func _on_question_answered(_enabled: bool, _anonymous: bool, _crash_reports: bool) -> void:
+func _on_question_answered(_enabled: bool, _crash_reports: bool) -> void:
 	# The check blocks for a moment. One frame lets the answered question disappear first.
 	await get_tree().process_frame
 	check_and_prompt(false)

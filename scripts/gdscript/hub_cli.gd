@@ -105,18 +105,16 @@ func data_collection_cli_args() -> PackedStringArray:
 	var consent := HubSettings.editor_analytics_consent()
 	if not consent.is_empty():
 		args.append("--analytics=%s" % consent)
-	var mode := HubSettings.editor_analytics_mode()
-	if not mode.is_empty():
-		args.append("--analytics-mode=%s" % mode)
-	if HubSettings.data_collection_decided and not HubSettings.data_collection_enabled:
-		args.append("--no-crash-reporter")
 	return args
 
 
 func _with_editor_launch_args(args: PackedStringArray) -> PackedStringArray:
 	args.append_array(data_collection_cli_args())
-	if HubSettings == null or HubSettings.should_attach_editor_crash_reporter():
+	if HubSettings != null and HubSettings.crash_reports_allowed:
 		args.append_array(crash_reporter_cli_args())
+	else:
+		# Without this, blazium-cli attaches the Hub's crash reporter by itself.
+		args.append("--no-crash-reporter")
 	return args
 
 
