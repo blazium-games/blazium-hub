@@ -22,6 +22,8 @@ var _create_btn: Button
 var _install_plugin_check: CheckBox
 var _config_telemetry_check: CheckBox
 var _status_label: Label
+var _form: VBoxContainer
+var _result: Label
 var _reporting: VBoxContainer
 var _crash_check: CheckBox
 var _crash_options: VBoxContainer
@@ -36,6 +38,9 @@ var _summary: Label
 var _build: String
 var _new_version: bool
 var _saving := false
+var _finished := false
+var _connected_uid := ""
+var _connected_name := ""
 
 
 func _init() -> void:
@@ -50,10 +55,19 @@ func _ready() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
 	add_child(scroll)
+	var pages := VBoxContainer.new()
+	pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(pages)
+	_result = Label.new()
+	_result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_result.focus_mode = Control.FOCUS_ACCESSIBILITY
+	_result.hide()
+	pages.add_child(_result)
 	var vb := VBoxContainer.new()
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_theme_constant_override("separation", 8)
-	scroll.add_child(vb)
+	pages.add_child(vb)
+	_form = vb
 
 	_project_label = Label.new()
 	_project_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -164,6 +178,7 @@ func open_for_project(project_path: String) -> void:
 	_project_path = project_path
 	_project_label.text = "Project: %s" % project_path
 	_status_label.text = ""
+	_show_form()
 	var cfg := ConfigFile.new()
 	cfg.load(_project_settings_file())
 	_build = _project_version(cfg)
@@ -226,7 +241,62 @@ func _project_settings_file() -> String:
 	return ""
 
 
+func _show_form() -> void:
+	_finished = false
+	_connected_uid = ""
+	_connected_name = ""
+	_result.hide()
+	_form.show()
+	ok_button_text = "Connect Project"
+	get_cancel_button().text = "Cancel"
+	get_cancel_button().show()
+
+
+## Keeps the window open, so that the person sees what happened and what to do next.
+func _show_result(addon_problem: String) -> void:
+	_result.text = _result_text(_project_name(), _connected_name, addon_problem)
+	_form.hide()
+	_result.show()
+	_finished = addon_problem.is_empty()
+	ok_button_text = "Done" if _finished else "Try Again"
+	get_cancel_button().text = "Close"
+	get_cancel_button().visible = not _finished
+	get_ok_button().disabled = false
+	if get_ok_button().is_inside_tree():
+		get_ok_button().grab_focus()
+
+
+func _project_name() -> String:
+	var cfg := ConfigFile.new()
+	cfg.load(_project_settings_file())
+	var found := str(cfg.get_value("application", "config/name", "")).strip_edges()
+	return found if not found.is_empty() else _project_path.get_file()
+
+
+static func _result_text(project: String, game: String, addon_problem: String) -> String:
+	var text := "“%s” is connected to “%s” on Blazium Games." % [project, game]
+	if not addon_problem.is_empty():
+		return text + "\n\nThe Blazium Games plugin was not installed. " + addon_problem
+	return text + "\n\nNext: open the project in the editor. If it is open already, close it and open it again to load the new settings."
+
+
+func _install_and_show(proj_file: String) -> void:
+	_saving = true
+	get_ok_button().disabled = true
+	_status_label.text = "Installing the Blazium Games plugin…"
+	_result.text = _status_label.text
+	var problem := await _install_games_plugin(proj_file)
+	_saving = false
+	_show_result(problem)
+
+
 func _on_confirmed() -> void:
+	if _finished:
+		hide()
+		return
+	if not _connected_uid.is_empty() and not _saving:
+		await _install_and_show(_project_settings_file())
+		return
 	var idx := _game_option.selected
 	if _saving or idx < 0 or idx >= _games.size():
 		return
@@ -254,14 +324,13 @@ func _on_confirmed() -> void:
 		if scroll:
 			scroll.ensure_control_visible.call_deferred(_status_label)
 		return
-	_saving = true
-	get_ok_button().disabled = true
-	if _install_plugin_check.button_pressed:
-		_status_label.text = "Installing the Blazium Games plugin…"
-		await _install_games_plugin(proj_file)
-	_saving = false
-	hide()
+	_connected_uid = game_uid
+	_connected_name = str(_games[idx]["name"])
 	connected_game.emit(_project_path, game_uid)
+	if _install_plugin_check.button_pressed:
+		await _install_and_show(proj_file)
+	else:
+		_show_result("")
 
 
 func _update_preview(_toggle := false) -> void:
@@ -415,46 +484,61 @@ static func enable_plugin_in_project(proj_file: String, plugin_cfg: String) -> E
 	return cfg.save(proj_file)
 
 
-func _install_games_plugin(proj_file: String) -> void:
-	var addons_dir := _project_path.path_join("addons")
-	DirAccess.make_dir_recursive_absolute(addons_dir)
+## Returns "" when the plugin is in the project and turned on, or what went wrong.
+func _install_games_plugin(proj_file: String) -> String:
+	const OFFLINE := "It could not be downloaded. Check your internet connection and try again."
+	DirAccess.make_dir_recursive_absolute(_project_path.path_join("addons"))
 	var req := HTTPRequest.new()
 	req.timeout = 20.0
 	add_child(req)
 	var headers := PackedStringArray(["Accept: application/vnd.github+json", "User-Agent: BlaziumHub"])
-	if req.request(PLUGIN_RELEASE_API, headers) == OK:
-		var completed: Array = await req.request_completed
+	if req.request(PLUGIN_RELEASE_API, headers) != OK:
 		req.queue_free()
-		if int(completed[0]) == HTTPRequest.RESULT_SUCCESS and int(completed[1]) == 200:
-			var parsed: Variant = JSON.parse_string((completed[3] as PackedByteArray).get_string_from_utf8())
-			if typeof(parsed) == TYPE_DICTIONARY:
-				var zip_url := ""
-				for asset in parsed.get("assets", []):
-					if typeof(asset) == TYPE_DICTIONARY and str(asset.get("name", "")).ends_with(".zip"):
-						zip_url = str(asset.get("browser_download_url", ""))
-						break
-				if not zip_url.is_empty():
-					var dl := HTTPRequest.new()
-					dl.timeout = 60.0
-					var tmp_zip := OS.get_user_data_dir().path_join("blazium_games_plugin.zip")
-					dl.download_file = tmp_zip
-					add_child(dl)
-					if dl.request(zip_url, PackedStringArray(["User-Agent: BlaziumHub"])) == OK:
-						var dl_res: Array = await dl.request_completed
-						dl.queue_free()
-						if int(dl_res[0]) == HTTPRequest.RESULT_SUCCESS and int(dl_res[1]) == 200:
-							_extract_zip(tmp_zip, _project_path)
-							DirAccess.remove_absolute(tmp_zip)
-	else:
-		req.queue_free()
-	enable_plugin_in_project(proj_file, "res://addons/blazium_games/plugin.cfg")
+		return OFFLINE
+	var completed: Array = await req.request_completed
+	req.queue_free()
+	if int(completed[0]) != HTTPRequest.RESULT_SUCCESS or int(completed[1]) != 200:
+		return OFFLINE
+	var parsed: Variant = JSON.parse_string((completed[3] as PackedByteArray).get_string_from_utf8())
+	var zip_url := ""
+	if typeof(parsed) == TYPE_DICTIONARY:
+		for asset in parsed.get("assets", []):
+			if typeof(asset) == TYPE_DICTIONARY and str(asset.get("name", "")).ends_with(".zip"):
+				zip_url = str(asset.get("browser_download_url", ""))
+				break
+	if zip_url.is_empty():
+		return OFFLINE
+	var dl := HTTPRequest.new()
+	dl.timeout = 60.0
+	var tmp_zip := OS.get_user_data_dir().path_join("blazium_games_plugin.zip")
+	dl.download_file = tmp_zip
+	add_child(dl)
+	if dl.request(zip_url, PackedStringArray(["User-Agent: BlaziumHub"])) != OK:
+		dl.queue_free()
+		return OFFLINE
+	var dl_res: Array = await dl.request_completed
+	dl.queue_free()
+	if int(dl_res[0]) != HTTPRequest.RESULT_SUCCESS or int(dl_res[1]) != 200:
+		DirAccess.remove_absolute(tmp_zip)
+		return OFFLINE
+	var unpacked := _extract_zip(tmp_zip, _project_path)
+	DirAccess.remove_absolute(tmp_zip)
+	return _turn_on_plugin(proj_file, unpacked)
 
 
-static func _extract_zip(zip_path: String, dest_dir: String) -> void:
+## A project that names a plugin without having its files shows an error each time it opens.
+static func _turn_on_plugin(proj_file: String, unpacked: bool) -> String:
+	if not unpacked or not FileAccess.file_exists(proj_file.get_base_dir().path_join("addons/blazium_games/plugin.cfg")):
+		return "It could not be unpacked. Check that you can write to the project folder and try again."
+	if enable_plugin_in_project(proj_file, "res://addons/blazium_games/plugin.cfg") != OK:
+		return "Could not save the project settings. Check that the file is writable."
+	return ""
+
+
+static func _extract_zip(zip_path: String, dest_dir: String) -> bool:
 	if OS.get_name() == "Windows":
-		OS.execute("powershell.exe", PackedStringArray([
+		return OS.execute("powershell.exe", PackedStringArray([
 			"-NoProfile", "-NonInteractive", "-Command",
-			"Expand-Archive -Force -Path '%s' -DestinationPath '%s'" % [zip_path.replace("'", "''"), dest_dir.replace("'", "''")]
-		]))
-	else:
-		OS.execute("unzip", PackedStringArray(["-o", zip_path, "-d", dest_dir]))
+			"$ErrorActionPreference = 'Stop'; Expand-Archive -Force -Path '%s' -DestinationPath '%s'" % [zip_path.replace("'", "''"), dest_dir.replace("'", "''")]
+		])) == 0
+	return OS.execute("unzip", PackedStringArray(["-o", zip_path, "-d", dest_dir])) == 0
