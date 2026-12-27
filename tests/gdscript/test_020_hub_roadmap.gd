@@ -29,15 +29,36 @@ func test_020_session_ws_state_machine() -> void:
 	assert_eq(sess.login_code, "ABC-123")
 	assert_eq(opened, ["https://blazium.games/login?code=abc"] as Array[String], "the sign-in page opens once")
 	assert_false(sess.is_authenticated())
-	sess.handle_ws_message('{"action":"login_pending","gate":"email_verify"}')
+	sess.handle_ws_message('{"action":"login_pending","gate":"legal_required"}')
 	assert_eq(sess.login_state, 3)
-	assert_true(sess.login_notice.contains("email verify"))
+	assert_eq(sess.login_notice, "Accept the updated terms in your browser to finish signing in.")
+	sess.handle_ws_message('{"action":"login_pending","gate":"something_new"}')
+	assert_eq(sess.login_notice, "One more step is waiting in your browser. Finish it to sign in.")
 	sess.handle_ws_message('{"action":"jwt","jwt":"tok123","uid":"u-1","username":"dev","display_name":"Dev"}')
 	assert_eq(sess.login_state, 4)
 	assert_true(sess.is_authenticated())
 	assert_eq(str(sess.profile.get("username", "")), "dev")
 	sess.handle_ws_message('{"action":"error","error":"expired"}')
 	assert_eq(sess.login_state, 5)
+	sess.free()
+
+
+func test_020_refused_answers_name_the_step_on_the_website() -> void:
+	var sess := HubSession.new()
+	var seen: Array[String] = []
+	sess.account_step_changed.connect(func(text: String) -> void: seen.append(text))
+	sess.note_account_step("/private/games", 403, {"error": {"code": 4110, "message": "Review and accept"}})
+	assert_eq(sess.account_step, "Accept the updated terms on blazium.games to keep using your account.")
+	sess.note_account_step("/private/games/g/builds", 403, {"error": {"code": 4110}})
+	assert_eq(seen.size(), 1, "the same step is announced once")
+	sess.note_account_step("/public/token/refresh", 200, {"success": true})
+	sess.note_account_step("/private/games/g", 403, {"error": {"code": 4030}})
+	sess.note_account_step("/private/games", 0, {})
+	assert_false(sess.account_step.is_empty(), "only a private answer ends the step")
+	sess.note_account_step("/private/settings", 200, {"success": true})
+	assert_true(sess.account_step.is_empty())
+	assert_eq(seen.size(), 2)
+	assert_true(sess.allowed_external_url(HubSession.ACCOUNT_STEP_URL))
 	sess.free()
 
 

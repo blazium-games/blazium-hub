@@ -347,6 +347,7 @@ func _load_builds() -> void:
 		return
 	var res: Dictionary = await HubSession.api_request_async(HTTPClient.METHOD_GET, "/private/games/%s/builds" % _selected_game_uid)
 	if not bool(res.get("ok", false)):
+		_status_label.text = "Couldn't load your builds: %s" % str(res.get("error", ""))
 		return
 	var data: Variant = res.get("data", [])
 	var items: Array = data if typeof(data) == TYPE_ARRAY else (data.get("builds", []) if typeof(data) == TYPE_DICTIONARY else [])

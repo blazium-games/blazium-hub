@@ -68,6 +68,8 @@ var _section_buttons: Dictionary = {}
 var _game_row: HFlowContainer
 var _game_option: OptionButton
 var _status_label: Label
+var _step_row: HBoxContainer
+var _step_label: Label
 var _sections: TabContainer
 var _publish_view: VBoxContainer
 
@@ -116,6 +118,7 @@ func _ready() -> void:
 		sess.signed_out.connect(_refresh_gate)
 		sess.login_state_changed.connect(func(_s, _e): _refresh_gate())
 		sess.session_expired.connect(_refresh_gate)
+		sess.account_step_changed.connect(_on_account_step)
 	_refresh_gate()
 
 
@@ -367,6 +370,26 @@ func _build_content() -> void:
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status_label.add_theme_color_override("font_color", COLOR_MUTED)
 	main.add_child(_status_label)
+	_step_row = HBoxContainer.new()
+	_step_row.name = "AccountStep"
+	_step_row.add_theme_constant_override("separation", 12)
+	main.add_child(_step_row)
+	_step_label = Label.new()
+	_step_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_step_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_step_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_step_row.add_child(_step_label)
+	var open_btn := Button.new()
+	open_btn.text = "Open blazium.games"
+	open_btn.theme_type_variation = &"FilledButton"
+	open_btn.pressed.connect(func(): HubSession.open_external_url(HubSession.ACCOUNT_STEP_URL))
+	_step_row.add_child(open_btn)
+	var check_btn := Button.new()
+	check_btn.text = "Check again"
+	check_btn.pressed.connect(func(): HubSession.check_account_step())
+	_step_row.add_child(check_btn)
+	var sess := _session()
+	_on_account_step(str(sess.account_step) if sess != null else "")
 
 	_sections = TabContainer.new()
 	_sections.tabs_visible = false
@@ -382,6 +405,19 @@ func _build_content() -> void:
 	_sections.add_child(_build_bugs())
 	_sections.add_child(_build_analytics())
 	_select_section(Section.OVERVIEW)
+
+
+## The row stays in every section until the step on the website is done.
+func _on_account_step(text: String) -> void:
+	if _step_row == null:
+		return
+	var was_open := _step_row.visible
+	_step_label.text = text
+	_step_row.visible = not text.is_empty()
+	if was_open and text.is_empty() and is_signed_in() and _publish_view != null:
+		if _section == Section.PUBLISH:
+			_publish_view.reload(_publish_view._selected_project)
+		reload.call_deferred()
 
 
 func _select_section(section: int) -> void:

@@ -10,6 +10,8 @@ signal login_state_changed(state: int, error: String)
 signal authenticated(profile: Dictionary)
 signal signed_out
 signal session_expired
+## The service wants one step on the website before it answers for this account again. "" when nothing is open.
+signal account_step_changed(text: String)
 
 const HUB_LOGIN_UID := "00000000-0000-4000-8000-000000626c7b"
 const HUB_ASSET_UID := "3bc330b6-0395-4c1b-a4f1-62559c174ed5"
@@ -21,6 +23,21 @@ const DEPLOY_KEYS_FILE_NAME := "hub_deploy_keys.enc"
 const PING_INTERVAL_SEC := 25.0
 const MAX_PINGS := 28
 const REFRESH_CHECK_SEC := 300.0
+
+## Refusals that a person ends on the website. The session stays valid meanwhile.
+const ACCOUNT_STEPS := {
+	4110: "Accept the updated terms on blazium.games to keep using your account.",
+	4111: "Finish setting up your account on blazium.games to continue.",
+	4112: "Set up an authenticator app, or skip it, on blazium.games to continue.",
+}
+const ACCOUNT_STEP_URL := "https://blazium.games/account/finish"
+const ACCOUNT_STEP_RECHECK_MS := 5000
+## What a sign-in that waits on the website is waiting for.
+const GATE_NOTICES := {
+	"legal_required": "Accept the updated terms in your browser to finish signing in.",
+	"setup_required": "Finish setting up your account in your browser to finish signing in.",
+	"authenticator_choice_required": "Choose an authenticator, or skip it, in your browser to finish signing in.",
+}
 
 # Login states:
 # 0 = idle, 1 = connecting, 2 = waiting_browser, 3 = pending_setup, 4 = authenticated, 5 = error
@@ -34,6 +51,8 @@ var login_error: String = ""
 var browser_opened: bool = false
 var offline_mode: bool = false
 var profile: Dictionary = {}
+var account_step: String = ""
+var _account_step_checked_ms: int = 0
 
 var _jwt: String = ""
 var _conn_id: String = ""
@@ -98,6 +117,37 @@ func _api_base() -> String:
 
 func is_authenticated() -> bool:
 	return not _jwt.is_empty()
+
+
+func _notification(what: int) -> void:
+	# Back from the browser, where the person may have finished the step.
+	if what == NOTIFICATION_APPLICATION_FOCUS_IN and not account_step.is_empty() and Time.get_ticks_msec() - _account_step_checked_ms >= ACCOUNT_STEP_RECHECK_MS:
+		check_account_step()
+
+
+## Remembers the step a refused answer names. A private answer that arrives says that nothing is open.
+func note_account_step(path: String, status: int, answer: Variant) -> void:
+	var step := ""
+	if status == 403 and typeof(answer) == TYPE_DICTIONARY:
+		var error: Variant = answer.get("error", {})
+		var code: Variant = error.get("code", 0) if typeof(error) == TYPE_DICTIONARY else 0
+		step = str(ACCOUNT_STEPS.get(int(str(code)), ""))
+	if step.is_empty() and not (path.begins_with("/private/") and status >= 200 and status < 300):
+		return
+	_set_account_step(step)
+
+
+func _set_account_step(step: String) -> void:
+	if step == account_step:
+		return
+	account_step = step
+	account_step_changed.emit(step)
+
+
+## Asks the service once whether the step is still open.
+func check_account_step() -> void:
+	_account_step_checked_ms = Time.get_ticks_msec()
+	await api_request_async(HTTPClient.METHOD_GET, "/private/settings")
 
 
 func allowed_external_url(url: String) -> bool:
@@ -240,7 +290,7 @@ func handle_ws_message(text: String) -> void:
 				browser_opened = open_external_url(login_url)
 		"login_pending":
 			var gate := str(msg.get("gate", "account_setup")).strip_edges()
-			login_notice = "Finish %s in your browser to complete sign-in." % gate.replace("_", " ")
+			login_notice = str(GATE_NOTICES.get(gate, "One more step is waiting in your browser. Finish it to sign in."))
 			_set_login_state(3, "")
 		"jwt":
 			var tok := str(msg.get("jwt", msg.get("token", ""))).strip_edges()
@@ -255,6 +305,7 @@ func handle_ws_message(text: String) -> void:
 				"username": str(msg.get("username", "")),
 			}
 			offline_mode = false
+			_set_account_step("")
 			save_session()
 			if _socket != null:
 				_socket.close(1000, "done")
@@ -352,6 +403,7 @@ func api_request_async(method: HTTPClient.Method, path: String, body: Variant = 
 	offline_mode = false
 	var text := raw_body.get_string_from_utf8()
 	var parsed: Variant = response_body(text, completed[2])
+	note_account_step(path, status_code, parsed)
 	if status_code == 401:
 		session_expired.emit()
 	if status_code >= 200 and status_code < 300:
@@ -478,6 +530,7 @@ func clear_session(clear_deploy_keys: bool = false) -> void:
 	cancel_login()
 	_jwt = ""
 	profile = {}
+	_set_account_step("")
 	offline_mode = false
 	# Demo mode never touches the real saved session or deploy keys.
 	if _demo() == null:
