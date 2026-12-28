@@ -41,6 +41,7 @@ class AppImagePackagingTest(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertTrue((staged / "usr/bin/.blazium-appimage").is_file())
             for name in ("blazium-hub", "blazium-cli", "crash_reporter", "blazium"):
                 program = staged / "usr" / "bin" / name
                 self.assertTrue(program.is_file(), name)

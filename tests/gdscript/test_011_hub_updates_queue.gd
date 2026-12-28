@@ -19,6 +19,16 @@ func _queue_names(queue: Array) -> PackedStringArray:
 	return names
 
 
+func test_011_portable_hub_updates_as_one_file() -> void:
+	var products := _products_hub_and_cli()
+	var queue := HubUpdates.build_update_queue(products, {}, [], true)
+	assert_true(_queue_names(queue).has("hub"), "portable Hub offers the new image")
+	products[0]["update_available"] = false
+	queue = HubUpdates.build_update_queue(products, {}, [], true)
+	var names := _queue_names(queue)
+	assert_true(not names.has("cli") and not names.has("crash_reporter"), "portable tools stay bundled")
+
+
 func test_011_hub_and_cli_queues_hub_only() -> void:
 	assert_true(HubUpdates != null, "HubUpdates autoload")
 	var queue: Array = HubUpdates.build_update_queue(_products_hub_and_cli(), {})

@@ -138,7 +138,8 @@ func _setup_extra_controls() -> void:
 	c_vb.add_child(_comp_toolchain_check)
 	_comp_crash_check = CheckBox.new()
 	_comp_crash_check.text = "Crash Reporter Sidecar (blazium_crash_reporter)"
-	_comp_crash_check.button_pressed = true
+	_comp_crash_check.button_pressed = not HubUpdates.is_portable_copy()
+	_comp_crash_check.disabled = HubUpdates.is_portable_copy()
 	c_vb.add_child(_comp_crash_check)
 	_comp_mono_check = CheckBox.new()
 	_comp_mono_check.text = "Mono / C# (.NET) editor variant"
