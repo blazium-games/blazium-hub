@@ -1,0 +1,8 @@
+#!/bin/sh
+# Used when the image is staged without linuxdeploy. linuxdeploy replaces this
+# with one that also points the dynamic linker at the bundled libraries.
+set -eu
+HERE="$(dirname "$(readlink -f "$0")")"
+export PATH="${HERE}/usr/bin:${PATH}"
+cd "${HERE}/usr/bin"
+exec "${HERE}/usr/bin/blazium-hub" "$@"

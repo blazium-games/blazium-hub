@@ -794,6 +794,18 @@ jobs:
           mkdir -p "upload/linux/${{ needs.resolve-engine.outputs.version }}"
           cp "$DEB_PATH" "upload/linux/${{ needs.resolve-engine.outputs.version }}/"
 
+      - name: Build AppImage
+        if: matrix.arch == 'x86_64'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y patchelf
+          chmod +x packaging/linux/build_appimage.sh packaging/linux/appimage/AppRun
+          packaging/linux/build_appimage.sh \
+            --source build/package/linux/bin \
+            --version "${{ needs.resolve-engine.outputs.version }}" \
+            --output "upload/linux/${{ needs.resolve-engine.outputs.version }}/BlaziumHub-${{ needs.resolve-engine.outputs.version }}-x86_64.AppImage"
+
       - uses: actions/upload-artifact@v7
         with:
           name: linux-deb-${{ matrix.arch }}
@@ -1391,6 +1403,52 @@ jobs:
           source: ${{ steps.files.outputs.deb64 }}.sig
           out_dir: hub/linux/${{ needs.resolve-engine.outputs.version }}
 
+      - name: Describe the Linux AppImage
+        id: appimage
+        run: |
+          set -euo pipefail
+          VER="${{ needs.resolve-engine.outputs.version }}"
+          IMAGE="$(find linux/x86_64 -type f -name "BlaziumHub-${VER}-x86_64.AppImage" | head -n1)"
+          test -n "$IMAGE"
+          test -s "$IMAGE"
+          python3 - "$IMAGE" "$VER" << 'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+          image, version = Path(sys.argv[1]), sys.argv[2]
+          data = image.read_bytes()
+          doc = {
+              "platform": "linux",
+              "arch": "x86_64",
+              "format": "appimage",
+              "filename": image.name,
+              "download_url": f"https://cdn.blazium.app/hub/linux/{version}/{image.name}",
+              "sig_url": "",
+              "sha256": hashlib.sha256(data).hexdigest(),
+              "size": len(data),
+              "signing": "",
+          }
+          Path("appimage.json").write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+          PY
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+
+      - uses: BetaHuhn/do-spaces-action@v2
+        with:
+          access_key: ${{ secrets.DO_ACCESS_KEY }}
+          secret_key: ${{ secrets.DO_SECRET_KEY }}
+          space_name: ${{ secrets.DO_SPACE_NAME }}
+          space_region: ${{ secrets.DO_SPACE_REGION }}
+          source: ${{ steps.appimage.outputs.image }}
+          out_dir: hub/linux/${{ needs.resolve-engine.outputs.version }}
+
+      - uses: BetaHuhn/do-spaces-action@v2
+        with:
+          access_key: ${{ secrets.DO_ACCESS_KEY }}
+          secret_key: ${{ secrets.DO_SECRET_KEY }}
+          space_name: ${{ secrets.DO_SPACE_NAME }}
+          space_region: ${{ secrets.DO_SPACE_REGION }}
+          source: appimage.json
+          out_dir: hub/linux/${{ needs.resolve-engine.outputs.version }}
+
       - uses: BetaHuhn/do-spaces-action@v2
         with:
           access_key: ${{ secrets.DO_ACCESS_KEY }}
@@ -1513,7 +1571,7 @@ jobs:
           TAG: ${{ steps.ver.outputs.tag }}
         run: |
           set -euo pipefail
-          mapfile -t FILES < <(find artifacts -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.sig' \) | sort)
+          mapfile -t FILES < <(find artifacts -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.sig' -o -name '*.AppImage' \) | sort)
           test "${#FILES[@]}" -ge 4
           NOTES="Blazium Hub ${VER}
 
@@ -1522,6 +1580,7 @@ jobs:
           | Platform | Arch | Artifact |
           |----------|------|----------|
           | Linux | x86_64 | \`*.amd64.deb\` |
+          | Linux | x86_64 | \`BlaziumHub-${VER}-x86_64.AppImage\` |
           | Linux | x86_32 | \`*.i386.deb\` |
           | Windows | x86_64 | \`BlaziumHub-Setup-${VER}-x86_64.exe\` |
           | Windows | x86_32 | \`BlaziumHub-Setup-${VER}-x86_32.exe\` |
