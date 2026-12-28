@@ -81,6 +81,8 @@ if ! grep -Fxq "$VERSION" "${APPDIR}/usr/bin/VERSION"; then
   exit 1
 fi
 
+# Scope manual updates to the portable installation, even when extracted.
+touch "$APPDIR/usr/bin/.blazium-appimage"
 if [ -e "$OUTPUT" ] || [ -L "$OUTPUT" ]; then
   echo "Choose a new output path: $OUTPUT" >&2
   exit 1
@@ -112,5 +114,6 @@ for file in "$APPDIR"/usr/bin/*; do
   cmp "$file" "$WORK/squashfs-root/usr/bin/$(basename "$file")"
 done
 test -x "$WORK/squashfs-root/AppRun"
+test -f "$WORK/squashfs-root/usr/bin/.blazium-appimage"
 mv "$WORK/app.AppImage" "$OUTPUT"
 echo "Wrote $OUTPUT"
