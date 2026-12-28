@@ -112,9 +112,22 @@ The **Dashboard** is for developers who sell or share games on [Blazium Games](h
 | Platform | How |
 |---|---|
 | **Windows** (x86_64, x86_32) | Download the installer from [blazium.app/download](https://blazium.app/download). It installs Blazium Hub, `blazium-cli` and the crash reporter, adds Start Menu and desktop shortcuts, and registers `blazium://` links. |
-| **Linux** (x86_64, x86_32) | Install the `.deb` from [blazium.app/download](https://blazium.app/download). It registers the `blazium://` handler. |
+| **Linux** (x86_64, x86_32) | Install the Debian package from [the Hub download page](https://blazium.app/download/hub). It registers the `blazium://` handler. x86_64 also has a portable AppImage on that page. |
 
 The Hub uses **[blazium-cli](https://github.com/blazium-games/blazium-cli)** to install editors and manage projects. The installers include it. If you installed it yourself somewhere else, point the Hub at it in **Settings**.
+
+## Portable Linux download
+
+Linux x86_64 (.deb) installs the application and registers the desktop link handler. Linux x86_64 (AppImage) runs without a system installation. For a portable copy, make the AppImage executable and run it. Download a new copy to update.
+
+Use the version shown on the download page in place of VERSION. Compare the SHA-256 checksum before running the file. The detached signature has the same filename with `.sig` appended.
+
+```sh
+chmod +x BlaziumHub-VERSION-x86_64.AppImage
+./BlaziumHub-VERSION-x86_64.AppImage
+```
+
+If FUSE is unavailable, run `./BlaziumHub-VERSION-x86_64.AppImage --appimage-extract-and-run`.
 
 ## First steps
 
@@ -281,7 +294,7 @@ Rotate the key by updating local `production.env` and the `PRODUCTION_ENV` secre
 ### Packaging and CDN
 
 - **Windows:** Inno Setup — [`packaging/windows/blazium-hub.iss`](packaging/windows/blazium-hub.iss). Setup requires **admin** (machine-wide `{autopf}\Blazium`, no `/CURRENTUSER`) and grants Users modify on that folder. `BlaziumHub.exe` is installed in `{autopf}\Blazium\Engine` and stays a normal process, so the finish page, Start Menu, and desktop shortcut launch without a UAC prompt. `blazium-cli.exe` and `crash_reporter.exe` stay in `{autopf}\Blazium`. The Start Menu folder `Blazium` contains BlaziumHub, Uninstall, [blazium.app](https://blazium.app), and [Blazium Docs](https://docs.blazium.app). Registers `blazium://` to `blazium-cli`. An optional task downloads BlaziumLauncher into `{autopf}\Blazium\Games`.
-- **Linux:** nfpm `.deb` — [`packaging/linux/nfpm.yaml`](packaging/linux/nfpm.yaml) + `x-scheme-handler/blazium`.
+- **Linux:** nfpm `.deb` — [`packaging/linux/nfpm.yaml`](packaging/linux/nfpm.yaml) + `x-scheme-handler/blazium`. x86_64 also builds `BlaziumHub-<version>-x86_64.AppImage` with [`packaging/linux/build_appimage.sh`](packaging/linux/build_appimage.sh). The `.deb` stays the package Cerebro registers, so `blazium-cli update apply --product hub` still installs it. The download page reads `appimage.json` beside the image on the CDN.
 
 CI (`.github/workflows/cicd.yml`) builds Linux and Windows installers for x86_64 and x86_32. CDN upload runs only after every required build exists, then signing, then Spaces and Cerebro.
 
