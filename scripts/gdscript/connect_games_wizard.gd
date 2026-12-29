@@ -6,6 +6,10 @@ extends ConfirmationDialog
 signal connected_game(project_path: String, game_uid: String)
 
 const PLUGIN_RELEASE_API := "https://api.github.com/repos/blazium-games/games_plugin/releases/latest"
+const PLUGIN_FOLDER := "addons/blazium_games/"
+const PLUGIN_MAX_FILES := 2000
+const PLUGIN_MAX_BYTES := 32 * 1024 * 1024
+const CANNOT_WRITE := "It could not be unpacked. Check that you can write to the project folder and try again."
 const SETUP_GUIDE_URL := "https://docs.blazium.games/docs/crash-reporting#connect-a-game-in-the-hub"
 const CREATE_GAME_URL := "https://blazium.games/dashboard"
 const MIN_CRASH_REPORTER_VERSION := "0.1.13"
@@ -549,6 +553,7 @@ func _install_games_plugin(proj_file: String) -> String:
 		return OFFLINE
 	var dl := HTTPRequest.new()
 	dl.timeout = 60.0
+	dl.body_size_limit = PLUGIN_MAX_BYTES
 	var tmp_zip := OS.get_user_data_dir().path_join("blazium_games_plugin.zip")
 	dl.download_file = tmp_zip
 	add_child(dl)
@@ -560,24 +565,87 @@ func _install_games_plugin(proj_file: String) -> String:
 	if int(dl_res[0]) != HTTPRequest.RESULT_SUCCESS or int(dl_res[1]) != 200:
 		DirAccess.remove_absolute(tmp_zip)
 		return OFFLINE
-	var unpacked := _extract_zip(tmp_zip, _project_path)
+	var problem := _unpack_plugin(tmp_zip, _project_path)
 	DirAccess.remove_absolute(tmp_zip)
-	return _turn_on_plugin(proj_file, unpacked)
+	return problem if not problem.is_empty() else _turn_on_plugin(proj_file, true)
 
 
 ## A project that names a plugin without having its files shows an error each time it opens.
 static func _turn_on_plugin(proj_file: String, unpacked: bool) -> String:
 	if not unpacked or not FileAccess.file_exists(proj_file.get_base_dir().path_join("addons/blazium_games/plugin.cfg")):
-		return "It could not be unpacked. Check that you can write to the project folder and try again."
+		return CANNOT_WRITE
 	if enable_plugin_in_project(proj_file, "res://addons/blazium_games/plugin.cfg") != OK:
 		return "Could not save the project settings. Check that the file is writable."
 	return ""
 
 
-static func _extract_zip(zip_path: String, dest_dir: String) -> bool:
-	if OS.get_name() == "Windows":
-		return OS.execute("powershell.exe", PackedStringArray([
-			"-NoProfile", "-NonInteractive", "-Command",
-			"$ErrorActionPreference = 'Stop'; Expand-Archive -Force -Path '%s' -DestinationPath '%s'" % [zip_path.replace("'", "''"), dest_dir.replace("'", "''")]
-		])) == 0
-	return OS.execute("unzip", PackedStringArray(["-o", zip_path, "-d", dest_dir])) == 0
+## Puts the files of the plugin into its own folder and leaves the rest of the project alone.
+## Everything is checked before the first file is written. Returns "" or what went wrong.
+## The Hub is built without ZIPReader, so the list of files at the end of the ZIP is read here.
+static func _unpack_plugin(zip_path: String, project_dir: String) -> String:
+	const BAD := "The download is damaged or has unexpected files. None of it was installed. Try again later."
+	var zip := FileAccess.get_file_as_bytes(zip_path)
+	var end := zip.size() - 22
+	while end >= 0 and zip.decode_u32(end) != 0x06054b50:
+		end -= 1
+	if end < 0 or zip.size() > PLUGIN_MAX_BYTES or zip.decode_u16(end + 10) > PLUGIN_MAX_FILES:
+		return BAD
+	var files := {}
+	var total := 0
+	var pos := zip.decode_u32(end + 16)
+	for _i in zip.decode_u16(end + 10):
+		if pos + 46 > end or zip.decode_u32(pos) != 0x02014b50:
+			return BAD
+		var method := zip.decode_u16(pos + 10)
+		var packed := zip.decode_u32(pos + 20)
+		var size := zip.decode_u32(pos + 24)
+		var local := zip.decode_u32(pos + 42)
+		var name_end := pos + 46 + zip.decode_u16(pos + 28)
+		if name_end > end or local + 30 > end:
+			return BAD
+		var name := zip.slice(pos + 46, name_end).get_string_from_utf8()
+		var checksum := zip.slice(pos + 16, pos + 20)
+		pos = name_end + zip.decode_u16(pos + 30) + zip.decode_u16(pos + 32)
+		if name == "LICENSE":
+			name = PLUGIN_FOLDER + name
+		if name.ends_with("/") or not name.begins_with(PLUGIN_FOLDER):
+			continue
+		var data := local + 30 + zip.decode_u16(local + 26) + zip.decode_u16(local + 28)
+		total += size
+		if not _plugin_name_ok(name) or files.has(name.to_lower()) or total > PLUGIN_MAX_BYTES or data + packed > end:
+			return BAD
+		var body := zip.slice(data, data + packed)
+		if method == 8 and size > 0:
+			# With this start and end, the packed data of a ZIP is a gzip file.
+			var length := PackedByteArray([0, 0, 0, 0])
+			length.encode_u32(0, size)
+			body = (PackedByteArray([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255]) + body + checksum + length).decompress(size, FileAccess.COMPRESSION_GZIP)
+		elif size == 0:
+			body = PackedByteArray()
+		elif method != 0:
+			return BAD
+		if body.size() != size:
+			return BAD
+		files[name.to_lower()] = [name, body]
+	if not files.has(PLUGIN_FOLDER + "plugin.cfg"):
+		return BAD
+	for entry in files.values():
+		var path := project_dir.path_join(entry[0])
+		DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+		var file := FileAccess.open(path, FileAccess.WRITE)
+		if file == null:
+			return CANNOT_WRITE
+		file.store_buffer(entry[1])
+		if file.get_error() != OK:
+			return CANNOT_WRITE
+	return ""
+
+
+## Every part is a plain name that also works on Windows.
+static func _plugin_name_ok(path: String) -> bool:
+	for part in path.split("/"):
+		if part in ["", ".", ".."] or part.ends_with(".") or not part.is_valid_filename():
+			return false
+		if part.get_slice(".", 0).to_lower() in ["con", "prn", "aux", "nul"]:
+			return false
+	return true
