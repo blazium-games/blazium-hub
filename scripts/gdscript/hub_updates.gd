@@ -6,6 +6,8 @@ const HubSanitize := preload("res://scripts/gdscript/hub_sanitize.gd")
 
 signal status_changed(message: String)
 
+const PORTABLE_UPDATE := "Download a new copy to update."
+const PORTABLE_PAGE := "https://blazium.app/download/hub#download"
 const PRODUCT_ORDER := ["hub", "cli", "crash_reporter", "toolchain", "editor", "templates"]
 const PRODUCT_LABELS := {
 	"hub": "Blazium Hub",
@@ -44,6 +46,12 @@ func install_root() -> String:
 	if not env.is_empty():
 		return env
 	return HubCli.install_root_from_exe()
+
+
+func is_portable_copy() -> bool:
+	return OS.get_name() == "Linux" and FileAccess.file_exists(
+		OS.get_executable_path().get_base_dir().path_join(".blazium-appimage")
+	)
 
 
 ## True when catalog reports a Hub update (ignores session dismissals).
@@ -110,11 +118,11 @@ func toolchain_path() -> String:
 ## was declined this session or its latest version was previously declined.
 ## Toolchain and templates are extras. Only an installed one gets an update question,
 ## the others are under Editors, "Modify Components".
-func build_update_queue(products: Array, dismissed: Dictionary, declined_editor_versions: Array = []) -> Array:
+func build_update_queue(products: Array, dismissed: Dictionary, declined_editor_versions: Array = [], portable: bool = false) -> Array:
 	var hub_outstanding := hub_update_outstanding(products)
 	var queue: Array = []
 	for name in PRODUCT_ORDER:
-		if (name == "cli" or name == "crash_reporter") and hub_outstanding:
+		if (name == "cli" or name == "crash_reporter") and (hub_outstanding or portable):
 			continue
 		if dismissed.has(name):
 			continue
@@ -182,6 +190,9 @@ func check_and_prompt(clear_session_dismissals: bool = false) -> void:
 	# Without the CLI there is no update check either.
 	var broken_cli := HubCli.cli_without_start_right()
 	if not broken_cli.is_empty():
+		if is_portable_copy():
+			status_changed.emit(PORTABLE_UPDATE + " " + PORTABLE_PAGE)
+			return
 		_ask_cli_repair(broken_cli)
 		return
 	_busy = true
@@ -205,7 +216,7 @@ func check_and_prompt(clear_session_dismissals: bool = false) -> void:
 	_hub_includes_crash_reporter = (
 		hub_update_outstanding(products) and _find_product_status(products, "crash_reporter") != null
 	)
-	_queue = build_update_queue(products, _dismissed, _declined_editor_versions())
+	_queue = build_update_queue(products, _dismissed, _declined_editor_versions(), is_portable_copy())
 	if _queue.is_empty():
 		_last_summary = "Everything is up to date"
 		status_changed.emit(_last_summary)
@@ -287,6 +298,9 @@ func _show_next() -> void:
 	_ensure_dialog()
 	_dialog.title = prompt_title(product)
 	_dialog.ok_button_text = prompt_ok_button(product)
+	if product == "hub" and is_portable_copy():
+		_dialog.ok_button_text = "Linux x86_64 (AppImage)"
+		body = latest + "\n" + PORTABLE_UPDATE + "\n" + PORTABLE_PAGE
 	_dialog.dialog_text = body
 	_dialog.dialog_autowrap = true
 	_dialog.popup_centered()
@@ -321,6 +335,13 @@ func _on_declined() -> void:
 func _on_accepted() -> void:
 	var product := str(_pending.get("product", ""))
 	var latest := str(_pending.get("latest_version", ""))
+	if is_portable_copy() and product in ["hub", "cli", "crash_reporter"]:
+		_last_summary = PORTABLE_UPDATE
+		status_changed.emit(_last_summary)
+		_pending = {}
+		OS.shell_open(PORTABLE_PAGE)
+		call_deferred("_show_next")
+		return
 	status_changed.emit("Updating %s…" % str(PRODUCT_LABELS.get(product, product)))
 	var ok := false
 	match product:

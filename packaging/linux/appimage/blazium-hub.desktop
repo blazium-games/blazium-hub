@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=BlaziumHub
+Comment=BlaziumHub for editors and projects
+Exec=blazium-hub %u
+Icon=blazium-hub
+Terminal=false
+Categories=Development;
+MimeType=x-scheme-handler/blazium;
+StartupNotify=true

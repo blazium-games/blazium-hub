@@ -25,6 +25,24 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
+  appimage-smoke:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Test portable packaging with released Linux binaries
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y libasound2 libfontconfig1 libxcursor1 libxinerama1 libxi6 libxrandr2 libgl1
+          python3 ci/test_appimage_packaging.py
+          bash ci/check_appimage.sh
+
   autowork:
     runs-on: ubuntu-22.04
     timeout-minutes: 30
@@ -794,6 +812,16 @@ jobs:
           mkdir -p "upload/linux/${{ needs.resolve-engine.outputs.version }}"
           cp "$DEB_PATH" "upload/linux/${{ needs.resolve-engine.outputs.version }}/"
 
+      - name: Build AppImage
+        if: matrix.arch == 'x86_64'
+        run: |
+          set -euo pipefail
+          packaging/linux/build_appimage.sh \
+            --source build/package/linux/bin \
+            --version "${{ needs.resolve-engine.outputs.version }}" \
+            --output "upload/linux/${{ needs.resolve-engine.outputs.version }}/BlaziumHub-${{ needs.resolve-engine.outputs.version }}-x86_64.AppImage"
+          ci/smoke_appimage.sh "upload/linux/${{ needs.resolve-engine.outputs.version }}/BlaziumHub-${{ needs.resolve-engine.outputs.version }}-x86_64.AppImage"
+
       - uses: actions/upload-artifact@v7
         with:
           name: linux-deb-${{ matrix.arch }}
@@ -818,6 +846,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(find artifacts -type f -name '*.deb' | wc -l)" -eq 2
+          test "$(find artifacts -type f -name '*.AppImage' | wc -l)" -eq 1
           test "$(find artifacts -type f -name 'BlaziumHub.exe' | wc -l)" -eq 2
           find artifacts -type f -name '*.deb' -o -name 'BlaziumHub.exe' | sort
 
@@ -835,7 +864,7 @@ jobs:
           name: linux-deb-${{ matrix.arch }}
           path: upload/linux
 
-      - name: GPG sign deb
+      - name: Sign and verify Linux packages
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
         run: |
@@ -849,7 +878,14 @@ jobs:
             echo "$GPG_PRIVATE_KEY" | gpg --batch --import
             gpg --batch --yes --output "${DEB}.sig" --detach-sign "$DEB"
           fi
-          test -f "${DEB}.sig"
+          test -s "${DEB}.sig"
+          gpg --batch --verify "${DEB}.sig" "$DEB"
+          if [[ "${{ matrix.arch }}" == x86_64 ]]; then
+            image="$(dirname "$DEB")/BlaziumHub-${{ needs.resolve-engine.outputs.version }}-x86_64.AppImage"
+            test -s "$image"
+            gpg --batch --output "$image.sig" --detach-sign "$image"
+            gpg --batch --verify "$image.sig" "$image"
+          fi
           echo "DEB_PATH=$DEB" >> "$GITHUB_ENV"
           echo "DEB_NAME=$(basename "$DEB")" >> "$GITHUB_ENV"
 
@@ -1391,6 +1427,71 @@ jobs:
           source: ${{ steps.files.outputs.deb64 }}.sig
           out_dir: hub/linux/${{ needs.resolve-engine.outputs.version }}
 
+      - name: Describe the Linux AppImage
+        id: appimage
+        run: |
+          set -euo pipefail
+          VER="${{ needs.resolve-engine.outputs.version }}"
+          IMAGE="$(find linux/x86_64 -type f -name "BlaziumHub-${VER}-x86_64.AppImage" | head -n1)"
+          test -n "$IMAGE"
+          test -s "$IMAGE"
+          test -s "$IMAGE.sig"
+          python3 - "$IMAGE" "$VER" << 'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+          image, version = Path(sys.argv[1]), sys.argv[2]
+          data = image.read_bytes()
+          doc = {
+              "platform": "linux",
+              "arch": "x86_64",
+              "format": "appimage",
+              "filename": image.name,
+              "download_url": f"https://cdn.blazium.app/hub/linux/{version}/{image.name}",
+              "sig_url": f"https://cdn.blazium.app/hub/linux/{version}/{image.name}.sig",
+              "sha256": hashlib.sha256(data).hexdigest(),
+              "size": len(data),
+              "signing": "gpg",
+          }
+          Path("appimage.json").write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+          PY
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+
+      - uses: BetaHuhn/do-spaces-action@v2
+        with:
+          access_key: ${{ secrets.DO_ACCESS_KEY }}
+          secret_key: ${{ secrets.DO_SECRET_KEY }}
+          space_name: ${{ secrets.DO_SPACE_NAME }}
+          space_region: ${{ secrets.DO_SPACE_REGION }}
+          source: ${{ steps.appimage.outputs.image }}
+          out_dir: hub/linux/${{ needs.resolve-engine.outputs.version }}
+
+      - uses: BetaHuhn/do-spaces-action@v2
+        with:
+          access_key: ${{ secrets.DO_ACCESS_KEY }}
+          secret_key: ${{ secrets.DO_SECRET_KEY }}
+          space_name: ${{ secrets.DO_SPACE_NAME }}
+          space_region: ${{ secrets.DO_SPACE_REGION }}
+          source: ${{ steps.appimage.outputs.image }}.sig
+          out_dir: hub/linux/${{ needs.resolve-engine.outputs.version }}
+
+      - uses: BetaHuhn/do-spaces-action@v2
+        with:
+          access_key: ${{ secrets.DO_ACCESS_KEY }}
+          secret_key: ${{ secrets.DO_SECRET_KEY }}
+          space_name: ${{ secrets.DO_SPACE_NAME }}
+          space_region: ${{ secrets.DO_SPACE_REGION }}
+          source: appimage.json
+          out_dir: hub/linux/${{ needs.resolve-engine.outputs.version }}
+
+      - name: Verify AppImage, signature and metadata before publishing the catalog
+        run: |
+          set -euo pipefail
+          url="https://cdn.blazium.app/hub/linux/${{ needs.resolve-engine.outputs.version }}"
+          image="${{ steps.appimage.outputs.image }}"
+          for file in "$image" "$image.sig" appimage.json; do
+            curl -fsSL --retry 5 --retry-all-errors "$url/$(basename "$file")" | cmp - "$file"
+          done
+
       - uses: BetaHuhn/do-spaces-action@v2
         with:
           access_key: ${{ secrets.DO_ACCESS_KEY }}
@@ -1513,8 +1614,9 @@ jobs:
           TAG: ${{ steps.ver.outputs.tag }}
         run: |
           set -euo pipefail
-          mapfile -t FILES < <(find artifacts -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.sig' \) | sort)
-          test "${#FILES[@]}" -ge 4
+          mapfile -t FILES < <(find artifacts -type f \( -name '*.exe' -o -name '*.deb' -o -name '*.sig' -o -name '*.AppImage' \) | sort)
+          test "${#FILES[@]}" -ge 8
+          test "$(find artifacts -type f -name "BlaziumHub-${VER}-x86_64.AppImage.sig" | wc -l)" -eq 1
           NOTES="Blazium Hub ${VER}
 
           Installers (Linux/Windows × x86_64/x86_32), each bundling matching-arch blazium-cli and crash_reporter.
@@ -1522,6 +1624,7 @@ jobs:
           | Platform | Arch | Artifact |
           |----------|------|----------|
           | Linux | x86_64 | \`*.amd64.deb\` |
+          | Linux | x86_64 | \`BlaziumHub-${VER}-x86_64.AppImage\` |
           | Linux | x86_32 | \`*.i386.deb\` |
           | Windows | x86_64 | \`BlaziumHub-Setup-${VER}-x86_64.exe\` |
           | Windows | x86_32 | \`BlaziumHub-Setup-${VER}-x86_32.exe\` |
