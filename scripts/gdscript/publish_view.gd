@@ -9,6 +9,8 @@ extends VBoxContainer
 
 signal connect_games_requested(project_path: String)
 
+const ConnectWizard := preload("res://scripts/gdscript/connect_games_wizard.gd")
+
 var _selected_project: String = ""
 var _selected_game_uid: String = ""
 var _presets: Array[Dictionary] = []
@@ -296,6 +298,8 @@ func _run_preflight() -> void:
 	checks.append("OK: Blazium Games add-on installed" if has_plugin else "Optional: Blazium Games add-on (sign-in, achievements, bug reporter)")
 	var has_blaze := FileAccess.file_exists(_selected_project.path_join("game.blaze")) or FileAccess.file_exists(_selected_project.path_join("build.yml"))
 	checks.append("OK: game.blaze / build.yml found" if has_blaze else "Optional: game.blaze / build.yml")
+	if not _selected_game_uid.is_empty() and lacks_mobile_crash_reports(_selected_project):
+		checks.append("Optional: crash reports from macOS, Android and iOS (use Link to a game)")
 	if HubSession and HubSession.is_authenticated() and not _selected_game_uid.is_empty():
 		var lint: Dictionary = await HubSession.api_request_async(HTTPClient.METHOD_GET, "/private/games/%s/lint" % _selected_game_uid)
 		if bool(lint.get("ok", false)):
@@ -303,6 +307,15 @@ func _run_preflight() -> void:
 			var errs: Array = ldata.get("errors", []) if typeof(ldata) == TYPE_DICTIONARY else []
 			checks.append("OK: store page passes its checks" if errs.is_empty() else "Needs work: %d store page problem(s), see Overview" % errs.size())
 	_preflight_label.text = preflight_bbcode(checks)
+
+
+static func lacks_mobile_crash_reports(project_dir: String) -> bool:
+	for fname in ["project.blazium", "project.godot"]:
+		var path := project_dir.path_join(fname)
+		if FileAccess.file_exists(path):
+			var cfg := ConfigFile.new()
+			return cfg.load(path) == OK and ConnectWizard.only_reports_on_desktop(cfg)
+	return false
 
 
 func _step_label(text: String) -> Label:
