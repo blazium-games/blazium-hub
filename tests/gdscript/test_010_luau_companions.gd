@@ -49,6 +49,25 @@ func test_010_hub_cli_luau() -> void:
 	assert_eq(str(node.call("get_cli_path")), "C:/fake/blazium-cli.exe")
 
 
+func test_010_hub_cli_luau_passes_the_analytics_answer() -> void:
+	if not _luau_ready():
+		return
+	var node := _instantiate_luau("res://scripts/luau/hub_cli.luau")
+	if node == null:
+		return
+	add_child_autofree(node)
+	var decided: bool = HubSettings.data_collection_decided
+	var enabled: bool = HubSettings.data_collection_enabled
+	HubSettings.data_collection_decided = true
+	HubSettings.data_collection_enabled = false
+	var from_luau := str(node.call("data_collection_cli_args"))
+	var from_gdscript := str(Array(HubCli.data_collection_cli_args()))
+	HubSettings.data_collection_decided = decided
+	HubSettings.data_collection_enabled = enabled
+	assert_eq(from_gdscript, str(["--analytics=declined"]))
+	assert_eq(from_luau, from_gdscript, "a no to analytics reaches the editor")
+
+
 func test_010_hub_state_luau() -> void:
 	if not _luau_ready():
 		return
