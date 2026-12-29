@@ -383,10 +383,12 @@ func _build_content() -> void:
 	open_btn.text = "Open blazium.games"
 	open_btn.theme_type_variation = &"FilledButton"
 	open_btn.pressed.connect(func(): HubSession.open_external_url(HubSession.ACCOUNT_STEP_URL))
+	open_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_step_row.add_child(open_btn)
 	var check_btn := Button.new()
 	check_btn.text = "Check again"
 	check_btn.pressed.connect(func(): HubSession.check_account_step())
+	check_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_step_row.add_child(check_btn)
 	var sess := _session()
 	_on_account_step(str(sess.account_step) if sess != null else "")
