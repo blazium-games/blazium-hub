@@ -11,6 +11,10 @@ const CREATE_GAME_URL := "https://blazium.games/dashboard"
 const MIN_CRASH_REPORTER_VERSION := "0.1.13"
 const MIN_TEMPLATE_VERSION_48 := "0.9.99"
 const MIN_TEMPLATE_VERSION_43 := "0.6.1012"
+# The report window only exists on Windows and Linux. With Both, the game sends the report itself where there is none.
+const UPLOAD_SIDECAR := 2
+const UPLOAD_BOTH := 3
+const SYSTEMS_TEXT := "macOS, Android and iOS have no report window. The game sends the report itself at its next start, if the player agreed to crash reports in your game. On Android 11 and newer, it also reads Android's own record of how the last run ended. Needs templates 0.9.155+ for macOS and Android, and 0.9.182+ for iOS (4.8 line)."
 
 var _project_path: String = ""
 var _games: Array = []
@@ -21,6 +25,9 @@ var _refresh_btn: Button
 var _create_btn: Button
 var _install_plugin_check: CheckBox
 var _config_telemetry_check: CheckBox
+var _systems_check: CheckBox
+var _systems_note: Label
+var _systems_missing := false
 var _status_label: Label
 var _form: VBoxContainer
 var _result: Label
@@ -103,12 +110,22 @@ func _ready() -> void:
 	_config_telemetry_check.toggled.connect(_update_preview)
 	vb.add_child(_config_telemetry_check)
 
+	_systems_check = CheckBox.new()
+	_systems_check.text = "Also send crash reports from macOS, Android and iOS"
+	vb.add_child(_systems_check)
+
+	_systems_note = Label.new()
+	_systems_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_systems_note.text = "This project only sends crash reports from Windows and Linux. Tick this to change the upload mode to Both and turn on Android's exit record. Your other settings stay as they are.\n" + SYSTEMS_TEXT
+	_systems_note.modulate = Color(0.78, 0.82, 0.88, 1.0)
+	vb.add_child(_systems_note)
+
 	_reporting = VBoxContainer.new()
 	_reporting.add_theme_constant_override("separation", 6)
 	vb.add_child(_reporting)
 
 	_crash_check = CheckBox.new()
-	_crash_check.text = "Offer crash reports on desktop"
+	_crash_check.text = "Offer crash reports"
 	_crash_check.toggled.connect(_update_preview)
 	_reporting.add_child(_crash_check)
 
@@ -191,6 +208,8 @@ func open_for_project(project_path: String) -> void:
 	_log_check.set_pressed_no_signal(crash_on and bool(cfg.get_value("application", "crash_reporter/include_logs", false)))
 	_analytics_check.set_pressed_no_signal(bool(cfg.get_value("application", "analytics/enabled", false)))
 	_privacy.text = str(cfg.get_value("application", "crash_reporter/privacy_policy_url", ""))
+	_systems_missing = only_reports_on_desktop(cfg)
+	_systems_check.set_pressed_no_signal(false)
 	_update_preview()
 	popup_centered_clamped(Vector2i(600, 380), 0.91)
 	_load_games()
@@ -314,7 +333,8 @@ func _on_confirmed() -> void:
 		_analytics_check.button_pressed,
 		_privacy.text.strip_edges(),
 		_context_check.button_pressed,
-		_log_check.button_pressed
+		_log_check.button_pressed,
+		_systems_check.visible and _systems_check.button_pressed
 	)
 	if not problem.is_empty():
 		_status_label.text = problem
@@ -335,6 +355,9 @@ func _on_confirmed() -> void:
 
 func _update_preview(_toggle := false) -> void:
 	_reporting.visible = _config_telemetry_check.button_pressed
+	# Setting up reporting includes this change.
+	_systems_check.visible = _systems_missing and not _reporting.visible
+	_systems_note.visible = _systems_check.visible
 	var crash := _crash_check.button_pressed
 	var analytics := _analytics_check.button_pressed
 	_crash_options.get_parent().visible = crash
@@ -350,7 +373,7 @@ func _update_preview(_toggle := false) -> void:
 	)
 	if visible and get_parent() != null and get_parent().get_viewport() != null:
 		var available := get_parent().get_viewport().get_visible_rect().size
-		var height := 760 if (_reporting.visible and crash) else (640 if _reporting.visible else 380)
+		var height := 760 if (_reporting.visible and crash) else (640 if _reporting.visible else (500 if _systems_missing else 380))
 		size.y = mini(height, int(available.y * 0.90))
 		position = Vector2i((available - Vector2(size)) * 0.5)
 
@@ -380,17 +403,18 @@ static func _build_preview_text(
 			extras.append("scene path, scene outline, and recent actions")
 		if include_logs:
 			extras.append("the redacted game log tail")
-		var detail := "Players review system and crash details before sending."
+		var detail := "There, players review system and crash details before sending."
 		if extras.is_empty():
 			detail += " Scene context, logs, and screenshots stay off."
 		else:
 			detail += " Also includes %s (screenshots stay off)." % " plus ".join(extras)
 		lines.append(
-			"Export bundles verified crash reporter %s+ beside the game. %s" % [
+			"On Windows and Linux, the export bundles verified crash reporter %s+ beside the game. %s" % [
 				MIN_CRASH_REPORTER_VERSION,
 				detail,
 			]
 		)
+		lines.append(SYSTEMS_TEXT)
 	if analytics:
 		lines.append("Ask in game before calling Analytics.set_consent(true). Shares launch times, first input timing, play time, and a random session ID. Install tracking stays off.")
 	if lines.is_empty():
@@ -403,6 +427,16 @@ static func _project_version(cfg: ConfigFile) -> String:
 	return "0.1.0" if version.is_empty() else version
 
 
+## A connected project from before the Hub set the mode to Both. A mode of its own for a system is left alone.
+static func only_reports_on_desktop(cfg: ConfigFile) -> bool:
+	if not cfg.has_section("application") or not bool(cfg.get_value("application", "crash_reporter/enabled", false)):
+		return false
+	for key in cfg.get_section_keys("application"):
+		if key.begins_with("crash_reporter/upload_mode."):
+			return false
+	return int(cfg.get_value("application", "crash_reporter/upload_mode", 0)) == UPLOAD_SIDECAR
+
+
 static func _configure_project(
 	proj_file: String,
 	game_uid: String,
@@ -411,7 +445,8 @@ static func _configure_project(
 	analytics: bool,
 	policy: String,
 	include_context: bool = false,
-	include_logs: bool = false
+	include_logs: bool = false,
+	all_systems: bool = false
 ) -> String:
 	var cfg := ConfigFile.new()
 	if cfg.load(proj_file) != OK:
@@ -440,7 +475,8 @@ static func _configure_project(
 			cfg.set_value("application", "analytics/endpoint", "https://api.blazium.online/api/v1/public/events")
 		cfg.set_value("blazium", "game/export_build_manifest", crash or analytics)
 		cfg.set_value("application", "crash_reporter/enabled", crash)
-		cfg.set_value("application", "crash_reporter/upload_mode", 2 if crash else 0)
+		cfg.set_value("application", "crash_reporter/upload_mode", UPLOAD_BOTH if crash else 0)
+		cfg.set_value("application", "crash_reporter/android_exit_record", crash)
 		if crash:
 			cfg.set_value("application", "crash_reporter/capture_context", include_context)
 			cfg.set_value("application", "crash_reporter/include_scene_tree", include_context)
@@ -460,6 +496,9 @@ static func _configure_project(
 				return "Reporting still points to another game. Choose Set up reporting to update or disable it."
 			if not cfg.get_value("application", feature + "/require_user_consent", feature == "crash_reporter"):
 				return "This project does not require player consent. Choose Set up reporting to update or disable it."
+		if all_systems and only_reports_on_desktop(cfg):
+			cfg.set_value("application", "crash_reporter/upload_mode", UPLOAD_BOTH)
+			cfg.set_value("application", "crash_reporter/android_exit_record", true)
 	cfg.set_value("blazium", "game/game_uid", game_uid)
 	if cfg.save(proj_file) != OK:
 		return "Could not save the project settings. Check that the file is writable."
