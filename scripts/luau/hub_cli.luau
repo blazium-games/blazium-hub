@@ -59,7 +59,7 @@ local HubCli = {
 		if HubSettings == nil then
 			return args
 		end
-		local consent = HubSettings:editor_analytics_consent()
+		local consent = HubSettings.editor_analytics_consent()
 		if consent and consent ~= "" then
 			table.insert(args, "--analytics=" .. consent)
 		end
@@ -70,7 +70,7 @@ local HubCli = {
 		for _, v in ipairs(self:data_collection_cli_args()) do
 			table.insert(args, v)
 		end
-		if HubSettings ~= nil and HubSettings:has_crash_report_consent() then
+		if HubSettings ~= nil and HubSettings.has_crash_report_consent() then
 			local extra = self:crash_reporter_cli_args_for(OS.get_executable_path():get_base_dir())
 			for _, v in ipairs(extra) do
 				table.insert(args, v)
