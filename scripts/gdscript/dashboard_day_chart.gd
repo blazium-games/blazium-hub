@@ -20,7 +20,7 @@ func _init() -> void:
 
 func show_row(row: Dictionary) -> void:
 	_row = row
-	accessibility_name = "%s by day" % str(row.get("title", ""))
+	accessibility_name = Locale.fmt("%s by day", [str(row.get("title", ""))])
 	queue_redraw()
 
 
@@ -37,7 +37,7 @@ func _get_tooltip(at: Vector2) -> String:
 	if points.is_empty() or size.x <= 0:
 		return ""
 	var p: Dictionary = points[clampi(int(at.x / size.x * points.size()), 0, points.size() - 1)]
-	return "%s: %s" % [p["at"], Numbers.value_text(p["value"], str(_row["unit"])) if p["value"] != null else "no number"]
+	return Locale.fmt("%s: %s", [p["at"], Numbers.value_text(p["value"], str(_row["unit"])) if p["value"] != null else "no number"])
 
 
 func _draw() -> void:
@@ -54,6 +54,6 @@ func _draw() -> void:
 		var h := 2.0 if v == null else maxf((base - HEAD) * float(v) / top if top > 0 else 0.0, 1.0)
 		draw_rect(Rect2(i * step + step * 0.15, base - h, step * 0.7, h), LINE if v == null else BAR)
 	if top > 0:
-		draw_string(font, Vector2(0, 13), "Highest day: %s" % Numbers.value_text(top, str(_row["unit"])), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, MUTED)
+		draw_string(font, Vector2(0, 13), Locale.fmt("Highest day: %s", [Numbers.value_text(top, str(_row["unit"]))]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, MUTED)
 	draw_string(font, Vector2(0, size.y - 4), points[0]["at"], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, MUTED)
 	draw_string(font, Vector2(0, size.y - 4), points[-1]["at"], HORIZONTAL_ALIGNMENT_RIGHT, size.x, 12, MUTED)

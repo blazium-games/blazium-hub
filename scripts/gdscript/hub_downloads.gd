@@ -65,10 +65,10 @@ static func format_speed(bps: float) -> String:
 	if bps <= 0.0:
 		return ""
 	if bps >= 1024.0 * 1024.0:
-		return "%.1f MB/s" % (bps / (1024.0 * 1024.0))
+		return Locale.fmt("%s MB/s", ["%.1f" % (bps / (1024.0 * 1024.0))])
 	if bps >= 1024.0:
-		return "%.0f KB/s" % (bps / 1024.0)
-	return "%.0f B/s" % bps
+		return Locale.fmt("%s KB/s", ["%.0f" % (bps / 1024.0)])
+	return Locale.fmt("%s B/s", ["%.0f" % bps])
 
 
 func start_editor_download(version: String, channel: String = "release", templates: bool = false, mono: bool = false) -> String:
@@ -78,7 +78,7 @@ func start_editor_download(version: String, channel: String = "release", templat
 		args.append("--templates")
 	if mono:
 		args.append("--mono")
-	return start_cli_download(id, "Blazium %s (%s)" % [version, channel], args)
+	return start_cli_download(id, Locale.fmt("Blazium %s (%s)", [version, channel]), args)
 
 
 func start_cli_download(id: String, label: String, cli_args: PackedStringArray) -> String:
@@ -186,7 +186,7 @@ func _download_worker(id: String, bin: String, args: PackedStringArray) -> void:
 				if typeof(parsed) == TYPE_DICTIONARY and parsed.has("error"):
 					last_err = str(parsed["error"])
 	if code != 0 and last_err.is_empty():
-		last_err = "Download exited with code %d" % code
+		last_err = Locale.fmt("Download exited with code %d", [code])
 	_mutex.lock()
 	_pending_events.append({
 		"_kind": "done",

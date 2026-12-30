@@ -197,7 +197,7 @@ func _ready() -> void:
 
 func open_for_project(project_path: String) -> void:
 	_project_path = project_path
-	_project_label.text = "Project: %s" % project_path
+	_project_label.text = Locale.fmt("Project: %s", [project_path])
 	_status_label.text = ""
 	_show_form()
 	var cfg := ConfigFile.new()
@@ -230,7 +230,7 @@ func _load_games() -> void:
 	_status_label.text = "Loading your Blazium Games listings…"
 	var res: Dictionary = await HubSession.api_request_async(HTTPClient.METHOD_GET, "/private/games")
 	if not bool(res.get("ok", false)):
-		_status_label.text = "Could not load games: %s" % str(res.get("error", "unknown error"))
+		_status_label.text = Locale.fmt("Could not load games: %s", [str(res.get("error", "unknown error"))])
 		return
 	var data: Variant = res.get("data", [])
 	var items: Array = data if typeof(data) == TYPE_ARRAY else (data.get("games", []) if typeof(data) == TYPE_DICTIONARY else [])
@@ -244,8 +244,8 @@ func _load_games() -> void:
 		if uid.is_empty():
 			continue
 		_games.append({"uid": uid, "name": nm})
-		_game_option.add_item("%s · %s" % [nm, uid.left(8)])
-		_game_option.set_item_tooltip(_games.size() - 1, "%s (%s)" % [nm, uid])
+		_game_option.add_item(Locale.fmt("%s · %s", [nm, uid.left(8)]))
+		_game_option.set_item_tooltip(_games.size() - 1, Locale.fmt("%s (%s)", [nm, uid]))
 		if uid == existing_uid:
 			select_idx = _games.size() - 1
 	if _games.is_empty():
@@ -297,7 +297,7 @@ func _project_name() -> String:
 
 
 static func _result_text(project: String, game: String, addon_problem: String) -> String:
-	var text := "“%s” is connected to “%s” on Blazium Games." % [project, game]
+	var text := Locale.fmt("“%s” is connected to “%s” on Blazium Games.", [project, game])
 	if not addon_problem.is_empty():
 		return text + "\n\nThe Blazium Games plugin was not installed. " + addon_problem
 	return text + "\n\nNext: open the project in the editor. If it is open already, close it and open it again to load the new settings."
@@ -395,11 +395,11 @@ static func _build_preview_text(
 		if is_new_version:
 			lines.append("This sets your first project version to 0.1.0.")
 		lines.append(
-			"Reopen the project and export version %s with official templates %s+ (4.8 line) or %s+ (4.3 line). Register the generated .blazium-build.yml with chauffeur build." % [
+			Locale.fmt("Reopen the project and export version %s with official templates %s+ (4.8 line) or %s+ (4.3 line). Register the generated .blazium-build.yml with chauffeur build.", [
 				build_version,
 				MIN_TEMPLATE_VERSION_48,
 				MIN_TEMPLATE_VERSION_43,
-			]
+			])
 		)
 	if crash:
 		var extras := PackedStringArray()
@@ -407,23 +407,31 @@ static func _build_preview_text(
 			extras.append("scene path, scene outline, and recent actions")
 		if include_logs:
 			extras.append("the redacted game log tail")
-		var detail := "There, players review system and crash details before sending."
-		if extras.is_empty():
-			detail += " Scene context, logs, and screenshots stay off."
-		else:
-			detail += " Also includes %s (screenshots stay off)." % " plus ".join(extras)
+		var detail_head := Locale.say("There, players review system and crash details before sending.")
+		var detail_tail := Locale.say(" Scene context, logs, and screenshots stay off.")
+		if not extras.is_empty():
+			var extra_parts: Array = []
+			for extra in extras:
+				extra_parts.append(str(extra))
+			detail_tail = Locale.fmt(" Also includes %s (screenshots stay off).", [Locale.note_csv(extra_parts, extra_parts)])
+		var detail := Locale.glue([detail_head, detail_tail])
 		lines.append(
-			"On Windows and Linux, the export bundles verified crash reporter %s+ beside the game. %s" % [
+			Locale.fmt("On Windows and Linux, the export bundles verified crash reporter %s+ beside the game. %s", [
 				MIN_CRASH_REPORTER_VERSION,
 				detail,
-			]
+			])
 		)
 		lines.append(SYSTEMS_TEXT)
 	if analytics:
 		lines.append("Ask in game before calling Analytics.set_consent(true). Shares launch times, first input timing, play time, and a random session ID. Install tracking stays off.")
 	if lines.is_empty():
 		lines.append("Both reporting features will be turned off. Your exported game will write and send nothing.")
-	return "\n".join(lines)
+	var parts: Array = []
+	for i in lines.size():
+		if i > 0:
+			parts.append("\n")
+		parts.append(lines[i])
+	return Locale.glue(parts)
 
 
 static func _project_version(cfg: ConfigFile) -> String:

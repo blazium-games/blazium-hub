@@ -317,7 +317,7 @@ static func project_name_problem(project_name: String) -> String:
 	if n.is_empty():
 		return "Give your project a name."
 	if n.length() > MAX_PROJECT_NAME_LEN:
-		return "That name is a bit long. Keep it under %d characters." % MAX_PROJECT_NAME_LEN
+		return Locale.fmt("That name is a bit long. Keep it under %d characters.", [MAX_PROJECT_NAME_LEN])
 	for ch in _INVALID_FOLDER_CHARS:
 		if n.contains(ch):
 			return "Names can't contain any of these characters: < > : \" / \\ | ? *"
@@ -327,7 +327,7 @@ static func project_name_problem(project_name: String) -> String:
 	if n == "." or n == ".." or n.ends_with("."):
 		return "Names can't end with a dot."
 	if _RESERVED_WIN_NAMES.has(n.to_lower()):
-		return "\"%s\" is reserved by Windows. Try another name." % n
+		return Locale.fmt("\"%s\" is reserved by Windows. Try another name.", [n])
 	return ""
 
 
@@ -370,9 +370,9 @@ static func location_problem(parent_dir: String, project_name: String) -> String
 		return "The location is a file, not a folder."
 	var target := target_dir(p, project_name)
 	if FileAccess.file_exists(target):
-		return "A file named \"%s\" is already there. Pick another name." % project_name.strip_edges()
+		return Locale.fmt("A file named \"%s\" is already there. Pick another name.", [project_name.strip_edges()])
 	if DirAccess.dir_exists_absolute(target) and not is_dir_empty(target):
-		return "A folder named \"%s\" already exists there and isn't empty. Pick another name." % project_name.strip_edges()
+		return Locale.fmt("A folder named \"%s\" already exists there and isn't empty. Pick another name.", [project_name.strip_edges()])
 	return ""
 
 
@@ -436,5 +436,5 @@ static func human_size(bytes: int) -> String:
 	if bytes <= 0:
 		return ""
 	if bytes < 1024 * 1024:
-		return "%d KB" % maxi(1, int(round(bytes / 1024.0)))
-	return "%.1f MB" % (bytes / (1024.0 * 1024.0))
+		return Locale.fmt("%d KB", [maxi(1, int(round(bytes / 1024.0)))])
+	return Locale.fmt("%s MB", ["%.1f" % (bytes / (1024.0 * 1024.0))])

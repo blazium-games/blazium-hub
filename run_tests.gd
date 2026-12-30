@@ -26,6 +26,9 @@ func _initialize() -> void:
 	var settings_path := "user://hub_settings.cfg"
 	var had_settings := FileAccess.file_exists(settings_path)
 	var settings_backup := FileAccess.get_file_as_bytes(settings_path) if had_settings else PackedByteArray()
+	var locale_path := "user://hub_locale.cfg"
+	var had_locale := FileAccess.file_exists(locale_path)
+	var locale_backup := FileAccess.get_file_as_bytes(locale_path) if had_locale else PackedByteArray()
 
 	autowork.run_tests()
 	# Newer engines pause between scripts, so run_tests() can return before the suites are done.
@@ -39,6 +42,13 @@ func _initialize() -> void:
 			f.close()
 	elif FileAccess.file_exists(settings_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(settings_path))
+	if had_locale:
+		var locale_file := FileAccess.open(locale_path, FileAccess.WRITE)
+		if locale_file:
+			locale_file.store_buffer(locale_backup)
+			locale_file.close()
+	elif FileAccess.file_exists(locale_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(locale_path))
 	var fails: int = autowork.get_fail_count()
 	print("Autowork done: pass=%d fail=%d pending=%d" % [
 		autowork.get_pass_count(), fails, autowork.get_pending_count()

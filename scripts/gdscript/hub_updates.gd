@@ -142,7 +142,7 @@ func build_update_queue(products: Array, dismissed: Dictionary, declined_editor_
 func prompt_title(product: String) -> String:
 	if product == "editor":
 		return "Install Blazium editor"
-	return "%s Update Available" % str(PRODUCT_LABELS.get(product, product))
+	return Locale.fmt("%s Update Available", [str(PRODUCT_LABELS.get(product, product))])
 
 
 func prompt_ok_button(product: String) -> String:
@@ -155,12 +155,12 @@ func prompt_body(product: String, latest: String, current: String) -> String:
 	var label := str(PRODUCT_LABELS.get(product, product))
 	if product == "editor":
 		if current.is_empty():
-			return "Do you want to install %s %s?" % [label, latest]
-		return "%s version %s is now available, want to install it? Current version is %s" % [label, latest, current]
+			return Locale.fmt("Do you want to install %s %s?", [label, latest])
+		return Locale.fmt("%s version %s is now available, want to install it? Current version is %s", [label, latest, current])
 	if product == "templates":
-		return "Install export templates for version %s? Current version is %s" % [latest, current]
+		return Locale.fmt("Install export templates for version %s? Current version is %s", [latest, current])
 	var cur := current if not current.is_empty() else "(unknown)"
-	return "%s %s is available (current %s). Update now?" % [label, latest, cur]
+	return Locale.fmt("%s %s is available (current %s). Update now?", [label, latest, cur])
 
 
 ## At the first start the data question is still open. Two windows on top of each other
@@ -222,16 +222,13 @@ func check_and_prompt(clear_session_dismissals: bool = false) -> void:
 		status_changed.emit(_last_summary)
 		_busy = false
 		return
-	_last_summary = ("1 update available" if _queue.size() == 1 else "%d updates available" % _queue.size())
+	_last_summary = ("1 update available" if _queue.size() == 1 else Locale.fmt("%d updates available", [_queue.size()]))
 	status_changed.emit(_last_summary)
 	_show_next()
 
 
 static func repair_body(path: String) -> String:
-	return ("The Blazium command line program (blazium-cli) cannot start, because an update left it without the right to do so. "
-		+ "Without it, the Hub cannot show your editors and projects or install updates.\n\n"
-		+ "Repair it now? Linux may ask for your password.\n\n"
-		+ "You can also do it in a terminal:\nsudo chmod 755 %s") % path
+	return Locale.fmt("The Blazium command line program (blazium-cli) cannot start, because an update left it without the right to do so. Without it, the Hub cannot show your editors and projects or install updates.\n\nRepair it now? Linux may ask for your password.\n\nYou can also do it in a terminal:\nsudo chmod 755 %s", [path])
 
 
 func _ask_cli_repair(path: String) -> void:
@@ -240,7 +237,7 @@ func _ask_cli_repair(path: String) -> void:
 	if _repair_dialog == null or not is_instance_valid(_repair_dialog):
 		_repair_dialog = ConfirmationDialog.new()
 		_repair_dialog.size.x = 600
-		_repair_dialog.title = "Repair blazium-cli"
+		Locale.bind_title(_repair_dialog, "Repair blazium-cli")
 		_repair_dialog.ok_button_text = "Repair"
 		_repair_dialog.get_ok_button().theme_type_variation = "FilledButton"
 		_repair_dialog.cancel_button_text = "Not now"
@@ -272,7 +269,7 @@ func _ensure_dialog() -> void:
 		return
 	_dialog = ConfirmationDialog.new()
 	_dialog.size.x = 600
-	_dialog.title = "Update Available"
+	Locale.bind_title(_dialog, "Update Available")
 	_dialog.ok_button_text = "Update"
 	_dialog.get_ok_button().theme_type_variation = "FilledButton"
 	_dialog.cancel_button_text = "Not now"
@@ -296,7 +293,7 @@ func _show_next() -> void:
 	if product == "hub" and _hub_includes_crash_reporter:
 		body += "\nThis Hub update includes the latest Blazium Crash Reporter."
 	_ensure_dialog()
-	_dialog.title = prompt_title(product)
+	Locale.bind_title(_dialog, prompt_title(product))
 	_dialog.ok_button_text = prompt_ok_button(product)
 	if product == "hub" and is_portable_copy():
 		_dialog.ok_button_text = "Linux x86_64 (AppImage)"
@@ -324,9 +321,9 @@ func _on_declined() -> void:
 				HubSettings.add_declined_editor_version(latest)
 			_dismissed["templates"] = true
 			_drop_queued_product("templates")
-			_last_summary = "Skipped %s %s" % [str(PRODUCT_LABELS.get(product, product)), latest]
+			_last_summary = Locale.fmt("Skipped %s %s", [str(PRODUCT_LABELS.get(product, product)), latest])
 		else:
-			_last_summary = "Skipped %s until next relaunch" % str(PRODUCT_LABELS.get(product, product))
+			_last_summary = Locale.fmt("Skipped %s until next relaunch", [str(PRODUCT_LABELS.get(product, product))])
 		status_changed.emit(_last_summary)
 	_pending = {}
 	call_deferred("_show_next")
@@ -342,7 +339,7 @@ func _on_accepted() -> void:
 		OS.shell_open(PORTABLE_PAGE)
 		call_deferred("_show_next")
 		return
-	status_changed.emit("Updating %s…" % str(PRODUCT_LABELS.get(product, product)))
+	status_changed.emit(Locale.fmt("Updating %s…", [str(PRODUCT_LABELS.get(product, product))]))
 	var ok := false
 	match product:
 		"cli":
@@ -351,21 +348,21 @@ func _on_accepted() -> void:
 			if not ok:
 				_last_summary = HubCli.get_last_error()
 			else:
-				_last_summary = "blazium-cli updated to %s" % latest
+				_last_summary = Locale.fmt("blazium-cli updated to %s", [latest])
 		"crash_reporter":
 			var r: Variant = await HubCli.update_apply_crash_reporter_async(install_root())
 			ok = r != null
 			if not ok:
 				_last_summary = HubCli.get_last_error()
 			else:
-				_last_summary = "Blazium Crash Reporter updated to %s" % latest
+				_last_summary = Locale.fmt("Blazium Crash Reporter updated to %s", [latest])
 		"toolchain":
 			var r: Variant = await HubCli.update_apply_toolchain_async(install_root())
 			ok = r != null
 			if not ok:
 				_last_summary = HubCli.get_last_error()
 			else:
-				_last_summary = "Blazium Toolchain updated to %s" % latest
+				_last_summary = Locale.fmt("Blazium Toolchain updated to %s", [latest])
 		"hub":
 			var r: Variant = await HubCli.update_apply_hub_async(hub_version(), install_root(), true)
 			ok = r != null
@@ -391,7 +388,7 @@ func _on_accepted() -> void:
 			if not ok:
 				_last_summary = HubCli.get_last_error()
 			else:
-				_last_summary = "Editor %s install started" % latest
+				_last_summary = Locale.fmt("Editor %s install started", [latest])
 				if HubState and HubState.has_method("refresh_all"):
 					HubState.refresh_all()
 		"templates":
@@ -406,9 +403,9 @@ func _on_accepted() -> void:
 			if not ok:
 				_last_summary = HubCli.get_last_error()
 			else:
-				_last_summary = "Templates %s download finished" % latest
+				_last_summary = Locale.fmt("Templates %s download finished", [latest])
 		_:
-			_last_summary = "Unknown product %s" % product
+			_last_summary = Locale.fmt("Unknown product %s", [product])
 	status_changed.emit(_last_summary)
 	_pending = {}
 	call_deferred("_show_next")

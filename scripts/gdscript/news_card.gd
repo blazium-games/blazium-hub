@@ -32,7 +32,10 @@ func _init(p_item: Dictionary = {}) -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	focus_mode = Control.FOCUS_ALL
-	tooltip_text = "Read \"%s\"" % str(item.get("title", "this article"))
+	var tip_title := str(item.get("title", ""))
+	if tip_title.is_empty():
+		tip_title = Locale.say("this article")
+	tooltip_text = Locale.fmt("Read \"%s\"", [tip_title])
 	_style = StyleBoxFlat.new()
 	_style.bg_color = COLOR_CARD
 	_style.set_corner_radius_all(10)
@@ -70,6 +73,7 @@ func _build() -> void:
 	frame.add_child(_preview)
 	# Vector covers lose their baked-in text when rasterized, so the title goes on top.
 	_overlay = Label.new()
+	_overlay.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_overlay.text = str(item.get("title", ""))
 	_overlay.theme_type_variation = &"SmallHeaderLabel"
 	_overlay.add_theme_font_size_override("font_size", 20)
@@ -111,7 +115,9 @@ func _build() -> void:
 	meta_row.add_child(date)
 
 	var title := Label.new()
-	title.text = str(item.get("title", "Untitled"))
+	title.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	var article_title := str(item.get("title", ""))
+	title.text = article_title if not article_title.is_empty() else Locale.drawn(Locale.say("Untitled"))
 	title.theme_type_variation = &"SmallHeaderLabel"
 	title.add_theme_font_size_override("font_size", 18)
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -121,6 +127,7 @@ func _build() -> void:
 	inner.add_child(title)
 
 	var summary := Label.new()
+	summary.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	summary.text = str(item.get("description", ""))
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	summary.max_lines_visible = 3

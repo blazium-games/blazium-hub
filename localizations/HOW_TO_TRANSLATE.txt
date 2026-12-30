@@ -1,0 +1,65 @@
+How to translate Blazium Hub
+===========================
+
+The catalog is localizations/messages.csv. Godot draws a translation when a
+label's English text matches the key. The label's text property stays English,
+because the Hub tests compare that English text.
+
+Columns, in order:
+  key, en, ja, zh_CN, ko, ru, uk, es_MX, es_ES, pt_BR, de, fr, pl, zh_TW, vi, tl
+
+Languages:
+  en     English (source)
+  ja     Japanese
+  zh_CN  Chinese (Simplified)
+  ko     Korean
+  ru     Russian
+  uk     Ukrainian
+  es_MX  Spanish (Mexico)
+  es_ES  Spanish (Spain)
+  pt_BR  Portuguese (Brazil)
+  de     German
+  fr     French
+  pl     Polish
+  zh_TW  Chinese (Traditional)
+  vi     Vietnamese
+  tl     Tagalog (Filipino)
+
+Rules:
+- The key is the English sentence from the GDScript source. The en cell must
+  be identical to the key, including spaces, newlines, and the ellipsis
+  character. Tests compare those English strings.
+- Keep every {0} {1} {2} {3} placeholder. The set of placeholders in a
+  translation must match the key. Do not translate or reorder the numbers
+  inside the braces. You may move a whole placeholder within the sentence.
+- Do not leave a cell empty. If a name must stay English, copy the English.
+- Do not strip leading or trailing spaces. A key that starts or ends with a
+  space is a fragment joined to another sentence. Keep that space. A key that
+  starts with a newline is a second paragraph. Keep the newline.
+- Do not translate product and protocol tokens when they appear in a sentence:
+  Blazium, Blazium Hub, Blazium Games, blazium-cli, blazium.games, SHA-256,
+  PATH, AppImage, .deb, Windows, Linux, macOS, Android, iOS, project.godot,
+  project.blazium.
+- Do not translate game titles, project names, usernames, article text, chat,
+  codes, URLs, or file paths. Those are not keys. A button named Open is a
+  key. A project named Open is not looked up as a key.
+- es_MX and es_ES are different. Use computadora in Mexico and ordenador in
+  Spain. Use archivo in Mexico and fichero in Spain when the English says file
+  in the computing sense.
+- zh_CN uses simplified characters. zh_TW uses traditional characters and
+  Taiwan wording (軟體, 檔案, 網路, 資訊, 預設, 程式, 設定).
+- pt_BR addresses the reader as você.
+- Quote a field that contains a comma, a quote, or a newline. A quote inside
+  a field is written twice.
+
+Adding a string:
+- A fixed sentence assigned to a label is a key equal to that sentence.
+- A sentence with values uses Locale.fmt("Hello %s", [name]) or
+  Locale.say("Hello {0}", [name]). The key is the {0} form, not the filled
+  sentence. Locale.fmt and Locale.say return the English fill.
+- Locale.fmt understands %s, %d, and %%. Format %.1f and %02d in GDScript
+  first, then pass the result as %s.
+- Locale.text and Locale.render are for lines Godot will not translate on its
+  own, such as a window title. The key is still the English template.
+- Locale.glue joins pieces that are already translated as separate keys.
+  The joined English is what tests see.

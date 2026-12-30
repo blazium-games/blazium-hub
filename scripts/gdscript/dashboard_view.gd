@@ -262,7 +262,7 @@ func _refresh_gate() -> void:
 			_gate_body.text = str(sess.login_notice) if sess != null else ""
 			_gate_btn.text = "Waiting for your browser…"
 		5:
-			_gate_body.text = "Sign-in didn't finish: %s" % (str(sess.login_error) if sess != null else "")
+			_gate_body.text = Locale.fmt("Sign-in didn't finish: %s", [(str(sess.login_error) if sess != null else "")])
 			_gate_btn.text = "Try again"
 		_:
 			_gate_body.text = "Your Developer Dashboard lives on Blazium Games: publish builds, follow crashes and player bug reports, and see how your games are doing."
@@ -326,7 +326,7 @@ func _build_content() -> void:
 		var lb := LinkButton.new()
 		lb.text = str(link_def[0])
 		lb.underline = LinkButton.UNDERLINE_MODE_ALWAYS
-		lb.tooltip_text = "Opens %s in your browser" % str(link_def[1])
+		lb.tooltip_text = Locale.fmt("Opens %s in your browser", [str(link_def[1])])
 		var target_url: String = link_def[1]
 		lb.pressed.connect(func():
 			var sess := _session()
@@ -833,7 +833,7 @@ static func economy_rows_from(report: Variant) -> Array:
 			continue
 		var code := str(c.get("currency", ""))
 		var disp := str(c.get("display_name", ""))
-		var label := "%s (%s)" % [disp, code] if not disp.is_empty() and disp != code else code
+		var label := Locale.fmt("%s (%s)", [disp, code]) if not disp.is_empty() and disp != code else code
 		var hint_val: Variant = c.get("spelling_hint", null)
 		var hint_text := ""
 		if typeof(hint_val) == TYPE_DICTIONARY:
@@ -909,8 +909,9 @@ static func format_level_win_share(row: Dictionary) -> String:
 	if denom <= 0:
 		return "—"
 	if bool(ws.get("low_sample", false)) or ws.get("percent", null) == null:
-		return "%d/%d (<20 players)" % [num, denom]
-	return "%.1f%% (%d/%d)" % [float(ws.get("percent", 0.0)), num, denom]
+		return Locale.fmt("%d/%d (<20 players)", [num, denom])
+	var pct := "%.1f" % float(ws.get("percent", 0.0))
+	return Locale.fmt("%s%% (%d/%d)", [pct, num, denom])
 
 
 static func format_level_attempts(row: Dictionary) -> String:
@@ -928,7 +929,7 @@ static func level_highlight_summary(report: Variant) -> String:
 		var rows := list_from(report, "levels")
 		if rows.is_empty():
 			return "Send level_start, level_complete, and level_fail events to see where players fail and stop."
-		return "%d levels tracked · no player drop-offs recorded in this window." % rows.size()
+		return Locale.fmt("%d levels tracked · no player drop-offs recorded in this window.", [rows.size()])
 	var top: Variant = highlights[0]
 	if typeof(top) != TYPE_DICTIONARY:
 		return "Send level_start, level_complete, and level_fail events to see where players fail and stop."
@@ -936,7 +937,7 @@ static func level_highlight_summary(report: Variant) -> String:
 	var stopped := int(top.get("players_stopped", 0))
 	var started := int(top.get("players_started", 0))
 	var win := format_level_win_share(top)
-	return "Largest drop-off: %s — %d stopped of %d started · win share %s" % [title, stopped, started, win]
+	return Locale.fmt("Largest drop-off: %s — %d stopped of %d started · win share %s", [title, stopped, started, win])
 
 
 ## Height for a table that should show all its rows instead of scrolling inside the page.
@@ -980,7 +981,7 @@ func reload() -> void:
 		return
 	_loaded_for = ""
 	if not bool(res.get("ok", false)):
-		_status_label.text = "Couldn't load your games: %s" % str(res.get("error", ""))
+		_status_label.text = Locale.fmt("Couldn't load your games: %s", [str(res.get("error", ""))])
 		return
 	for g in list_from(res.get("data", []), "games"):
 		if typeof(g) != TYPE_DICTIONARY:
@@ -1017,7 +1018,7 @@ func _on_game_selected(idx: int) -> void:
 	_bug_rows.clear()
 	_bugs_tree.clear()
 	_bug_count_label.text = ""
-	_status_label.text = "Loading %s…" % _games[idx]["name"]
+	_status_label.text = Locale.fmt("Loading %s…", [_games[idx]["name"]])
 	await _load_overview()
 	if request != _game_request:
 		return
@@ -1029,7 +1030,7 @@ func _on_game_selected(idx: int) -> void:
 		return
 	await _load_analytics()
 	if request == _game_request:
-		_status_label.text = str(_games[idx]["name"]) if _crash_failed else "%s · up to date" % _games[idx]["name"]
+		_status_label.text = str(_games[idx]["name"]) if _crash_failed else Locale.fmt("%s · up to date", [_games[idx]["name"]])
 
 
 func _fetch(path: String) -> Variant:
@@ -1132,9 +1133,9 @@ func _show_crashes() -> void:
 		"build_id",
 		func(c): return c.get("timestamp", c.get("last_seen", c.get("created_at", ""))),
 	], empty)
-	var count := "%d of %d reports loaded" % [_crash_rows.size(), _crash_total]
+	var count := Locale.fmt("%d of %d reports loaded", [_crash_rows.size(), _crash_total])
 	if not q.strip_edges().is_empty():
-		count = "Matches: %d · " % rows.size() + count
+		count = Locale.fmt("Matches: %d · ", [rows.size()]) + count
 	if _crash_failed:
 		count = "Could not load more reports. " + count if not _crash_rows.is_empty() else ""
 	_crash_count_label.text = count
@@ -1172,14 +1173,14 @@ func _show_bugs() -> void:
 			and bug_matches_filter(b, _bug_filter) and matches_search(b, q, ["title", "message", "reporter", "description", "uid", "id"]))
 	var empty := "No bug tickets yet"
 	if not _bug_rows.is_empty():
-		empty = "No %s tickets" % _bug_filter if q.strip_edges().is_empty() and _bug_filter != "all" else "No tickets match your search"
+		empty = Locale.fmt("No %s tickets", [_bug_filter]) if q.strip_edges().is_empty() and _bug_filter != "all" else "No tickets match your search"
 	_fill_tree(_bugs_tree, rows, [
 		func(b): return str(b.get("status", "open")).capitalize(),
 		func(b): return DetailWindowScript.report_title("bug", b),
 		"reporter",
 		"created_at",
 	], empty)
-	_bug_count_label.text = "%d of %d tickets · click one to open it in its own window" % [rows.size(), _bug_rows.size()] if not rows.is_empty() else ""
+	_bug_count_label.text = Locale.fmt("%d of %d tickets · click one to open it in its own window", [rows.size(), _bug_rows.size()]) if not rows.is_empty() else ""
 
 
 func _open_selected(tree: Tree, kind: String) -> void:
@@ -1216,7 +1217,7 @@ func open_detail_window(kind: String, record: Dictionary) -> Window:
 	_detail_windows[key] = w
 	add_child(w)
 	w.show()
-	_status_label.text = "Opened %s in a new window." % ("the ticket" if kind == "bug" else "the crash")
+	_status_label.text = Locale.fmt("Opened %s in a new window.", [("the ticket" if kind == "bug" else "the crash")])
 	return w
 
 
@@ -1260,7 +1261,7 @@ func _load_numbers() -> void:
 	if bool(sales.get("ok", false)):
 		_number_rows.append_array(Numbers.rows_from(sales.get("data", null), coverage))
 	_numbers_open_btn.disabled = uid.is_empty()
-	_numbers_label.text = Numbers.period_text(answer) if answer != null else "The numbers could not be loaded: %s" % str(res.get("error", "unknown error"))
+	_numbers_label.text = Numbers.period_text(answer) if answer != null else Locale.fmt("The numbers could not be loaded: %s", [str(res.get("error", "unknown error"))])
 	for c in _analytics_tiles.get_children():
 		c.queue_free()
 	_day_option.clear()
@@ -1268,7 +1269,7 @@ func _load_numbers() -> void:
 		var row: Dictionary = _number_rows[i]
 		_analytics_tiles.add_child(_tile(row["title"], row["text"], row["note"]))
 		if row["points"].any(func(p): return p["value"] != null):
-			_day_option.add_item("%s by day" % row["title"], i)
+			_day_option.add_item(Locale.fmt("%s by day", [row["title"]]), i)
 	var drawn := _day_option.item_count > 0
 	_day_option.visible = drawn
 	_day_chart.visible = drawn
@@ -1298,7 +1299,7 @@ func _load_analytics() -> void:
 	_fill_tree(_achievements_tree, ach, [func(a): return a.get("name", a.get("title", "")), "unlocked_by"], "No achievements defined")
 	_fill_tree(_stats_tree, st, [func(x): return pretty_key(str(x.get("name", ""))), "value"], "No stats defined")
 	_fill_tree(_events_tree, event_rows_from(events), ["name", "count", "devices", "did_not_fit", "fields"], "No custom events yet" if events != null else "Couldn't load the custom events")
-	_events_note.text = "The last %d days. Click an event to see its results by build and by day." % EVENT_DAYS
+	_events_note.text = Locale.fmt("The last %d days. Click an event to see its results by build and by day.", [EVENT_DAYS])
 	if events != null and not event_numbers_known(events):
 		_events_note.text = "The service could not work out the numbers right now. Try again later."
 	_clear_event_result()
@@ -1321,7 +1322,7 @@ func show_event(event_name: String) -> void:
 	_clear_event_result()
 	_event_shown = event_name
 	var game := _game_uid
-	_event_title.text = "Results of %s" % event_name
+	_event_title.text = Locale.fmt("Results of %s", [event_name])
 	_event_title.visible = true
 	_event_note.text = "Loading…"
 	_event_note.visible = true
@@ -1332,9 +1333,9 @@ func show_event(event_name: String) -> void:
 	if not event_numbers_known(event):
 		_event_note.text = "The results could not be loaded. Try again later."
 		return
-	_event_note.text = "By build, and by day for the last %d days with events." % EVENT_DAY_ROWS
+	_event_note.text = Locale.fmt("By build, and by day for the last %d days with events.", [EVENT_DAY_ROWS])
 	var numbers := ["avg", "p50", "p95", "min", "max"]
-	_fill_tree(_event_builds_tree, event_result_rows(event, "builds"), ["group", "value", "count", "devices"] + numbers, "No events in the last %d days" % EVENT_DAYS)
-	_fill_tree(_event_days_tree, event_result_rows(event, "daily"), ["group", "value", "count"] + numbers, "No events in the last %d days" % EVENT_DAYS)
+	_fill_tree(_event_builds_tree, event_result_rows(event, "builds"), ["group", "value", "count", "devices"] + numbers, Locale.fmt("No events in the last %d days", [EVENT_DAYS]))
+	_fill_tree(_event_days_tree, event_result_rows(event, "daily"), ["group", "value", "count"] + numbers, Locale.fmt("No events in the last %d days", [EVENT_DAYS]))
 	_event_builds_tree.visible = true
 	_event_days_tree.visible = true

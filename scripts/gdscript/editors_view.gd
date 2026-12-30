@@ -105,12 +105,12 @@ func _setup_extra_controls() -> void:
 	_local_build_dialog = FileDialog.new()
 	_local_build_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	_local_build_dialog.access = FileDialog.ACCESS_FILESYSTEM
-	_local_build_dialog.title = "Select Local Blazium Editor Executable"
+	Locale.bind_title(_local_build_dialog, "Select Local Blazium Editor Executable")
 	_local_build_dialog.file_selected.connect(_on_local_file_selected)
 	add_child(_local_build_dialog)
 
 	_local_meta_dialog = ConfirmationDialog.new()
-	_local_meta_dialog.title = "Register Local Blazium Build"
+	Locale.bind_title(_local_meta_dialog, "Register Local Blazium Build")
 	var lm_vb := VBoxContainer.new()
 	var ver_lbl := Label.new()
 	ver_lbl.text = "Version label (optional, auto-detected if blank):"
@@ -126,7 +126,7 @@ func _setup_extra_controls() -> void:
 	add_child(_local_meta_dialog)
 
 	_components_dialog = ConfirmationDialog.new()
-	_components_dialog.title = "Install Components"
+	Locale.bind_title(_components_dialog, "Install Components")
 	_components_dialog.ok_button_text = "Install"
 	var c_vb := VBoxContainer.new()
 	_comp_templates_check = CheckBox.new()
@@ -149,7 +149,7 @@ func _setup_extra_controls() -> void:
 	add_child(_components_dialog)
 
 	_doctor_dialog = ConfirmationDialog.new()
-	_doctor_dialog.title = "Blazium Health Check (doctor)"
+	Locale.bind_title(_doctor_dialog, "Blazium Health Check (doctor)")
 	_doctor_dialog.ok_button_text = "Auto-Repair (--fix)"
 	_doctor_dialog.cancel_button_text = "Close"
 	_doctor_text = TextEdit.new()
@@ -208,10 +208,10 @@ func _on_clear_console():
 
 
 static func installed_item_label(version: String, channel: String, badges: Array[String] = []) -> String:
-	var base := "Blazium %s  ·  %s" % [version, HubText.channel_label(channel)]
+	var parts: Array = [Locale.fmt("Blazium %s  ·  %s", [version, HubText.channel_label(channel)])]
 	if not badges.is_empty():
-		base += "  [%s]" % ", ".join(badges)
-	return base
+		parts.append(Locale.fmt("  [%s]", [", ".join(badges)]))
+	return Locale.glue(parts)
 
 
 func reload_installed() -> void:
@@ -276,13 +276,13 @@ func _update_buttons() -> void:
 	uninstall_btn.disabled = _busy or inst_sel.is_empty() or installed_list.get_item_metadata(inst_sel[0]) == null
 	if not uninstall_btn.disabled:
 		var meta: Dictionary = installed_list.get_item_metadata(inst_sel[0])
-		uninstall_btn.text = "Uninstall %s" % str(meta.get("version", ""))
+		uninstall_btn.text = Locale.fmt("Uninstall %s", [str(meta.get("version", ""))])
 	else:
 		uninstall_btn.text = "Pick an installed version to uninstall"
 	var av_sel := available_list.get_selected_items()
 	install_btn.disabled = _busy or av_sel.is_empty()
 	if not av_sel.is_empty():
-		install_btn.text = "Install %s" % str(available_list.get_item_metadata(av_sel[0]))
+		install_btn.text = Locale.fmt("Install %s", [str(available_list.get_item_metadata(av_sel[0]))])
 	else:
 		install_btn.text = "Pick a version to install"
 
@@ -290,8 +290,8 @@ func _update_buttons() -> void:
 func _load_available() -> void:
 	var channel := _selected_channel()
 	var label := HubText.channel_label(channel)
-	available_label.text = "Available to download (%s)" % label
-	status.text = "Looking for %s versions…" % label.to_lower()
+	available_label.text = Locale.fmt("Available to download (%s)", [label])
+	status.text = Locale.fmt("Looking for %s versions…", [label.to_lower()])
 	var data: Variant = await CdnClient.versions(channel)
 	available_list.clear()
 	_available_versions.clear()
@@ -329,15 +329,15 @@ func _load_available() -> void:
 	_mark_installed_versions()
 	_update_buttons()
 	if available_list.item_count == 0:
-		status.text = "No %s versions are available right now." % label.to_lower()
+		status.text = Locale.fmt("No %s versions are available right now.", [label.to_lower()])
 		return
 	var latest: Variant = await CdnClient.latest(channel)
 	if typeof(latest) == TYPE_DICTIONARY and latest.has("version"):
 		_latest_version = str(latest["version"])
 		_mark_installed_versions()
-		status.text = "Newest %s version: %s  ·  %s installed" % [label.to_lower(), str(latest["version"]), HubText.plural(_installed_count(), "editor")]
+		status.text = Locale.fmt("Newest %s version: %s  ·  %s installed", [label.to_lower(), str(latest["version"]), HubText.plural(_installed_count(), "editor")])
 	else:
-		status.text = "%s available  ·  %s installed" % [HubText.plural(available_list.item_count, "version"), HubText.plural(_installed_count(), "editor")]
+		status.text = Locale.fmt("%s available  ·  %s installed", [HubText.plural(available_list.item_count, "version"), HubText.plural(_installed_count(), "editor")])
 
 
 func _on_refresh() -> void:
@@ -371,7 +371,7 @@ func _on_install() -> void:
 	_pending_install_channel = channel
 	_comp_is_modify = false
 	_comp_mono_check.visible = true
-	_components_dialog.title = "Install Blazium %s — Optional Components" % version
+	Locale.bind_title(_components_dialog, Locale.fmt("Install Blazium %s — Optional Components", [version]))
 	_components_dialog.popup_centered()
 
 
@@ -387,7 +387,7 @@ func _on_modify_components() -> void:
 	_pending_install_channel = str(meta.get("channel", "release"))
 	_comp_is_modify = true
 	_comp_mono_check.visible = false
-	_components_dialog.title = "Modify Components for Blazium %s" % _pending_install_version
+	Locale.bind_title(_components_dialog, Locale.fmt("Modify Components for Blazium %s", [_pending_install_version]))
 	_components_dialog.popup_centered()
 
 
@@ -403,14 +403,14 @@ func _on_components_confirmed() -> void:
 		return
 	_set_action_busy(true)
 	if not _comp_is_modify:
-		_set_status("Installing Blazium %s (%s)… this can take a few minutes." % [version, HubText.channel_label(channel)])
+		_set_status(Locale.fmt("Installing Blazium %s (%s)… this can take a few minutes.", [version, HubText.channel_label(channel)]))
 		var data: Variant = await HubCli.install_async_with_options(version, channel, want_tpl, want_mono)
 		if data == null:
 			_set_action_busy(false)
 			status.text = HubText.friendly_error(HubCli.get_last_error())
 			return
 	elif want_tpl:
-		_set_status("Downloading export templates for Blazium %s…" % version)
+		_set_status(Locale.fmt("Downloading export templates for Blazium %s…", [version]))
 		await HubCli.run_json_async(PackedStringArray(["templates", "download", version, "--tpz"]))
 	if want_toolchain:
 		_set_status("Installing Blazium Toolchain (PS1, PS2, N64, DVD, Steam)…")
@@ -419,7 +419,7 @@ func _on_components_confirmed() -> void:
 		_set_status("Installing Crash Reporter sidecar…")
 		await HubCli.update_apply_product_async("crash_reporter")
 	_set_action_busy(false)
-	_set_status("Blazium %s and selected components are ready." % version)
+	_set_status(Locale.fmt("Blazium %s and selected components are ready.", [version]))
 	HubState.refresh_editors()
 	reload_installed()
 
@@ -444,7 +444,7 @@ func _on_local_build_confirmed() -> void:
 		return
 	var ver := _local_version_edit.text.strip_edges()
 	var mono := _local_mono_check.button_pressed
-	_set_status("Registering local build %s…" % path.get_file())
+	_set_status(Locale.fmt("Registering local build %s…", [path.get_file()]))
 	_set_action_busy(true)
 	var data: Variant = await HubCli.editors_add_async(path, ver, mono)
 	_set_action_busy(false)
@@ -460,7 +460,7 @@ func _format_doctor_report(data: Variant) -> String:
 	if typeof(data) != TYPE_DICTIONARY:
 		return "Health check returned no structured data."
 	var lines: Array[String] = []
-	lines.append("Overall OK: %s" % str(data.get("ok", false)))
+	lines.append(Locale.fmt("Overall OK: %s", [str(data.get("ok", false))]))
 	if bool(data.get("fix_applied", false)):
 		lines.append("Auto-repair applied.")
 	lines.append("")
@@ -473,10 +473,15 @@ func _format_doctor_report(data: Variant) -> String:
 		var dt := str(c.get("detail", ""))
 		var hint := str(c.get("fix_hint", ""))
 		var fx := " [FIXED]" if bool(c.get("fixed", false)) else ""
-		lines.append("[%s]%s %s: %s" % [st, fx, nm, dt])
+		lines.append(Locale.fmt("[%s]%s %s: %s", [st, fx, nm, dt]))
 		if not hint.is_empty():
-			lines.append("    Hint: %s" % hint)
-	return "\n".join(lines)
+			lines.append(Locale.fmt("    Hint: %s", [hint]))
+	var parts: Array = []
+	for i in lines.size():
+		if i > 0:
+			parts.append("\n")
+		parts.append(lines[i])
+	return Locale.drawn(Locale.glue(parts))
 
 
 func _on_run_doctor() -> void:
@@ -527,8 +532,8 @@ func _on_uninstall() -> void:
 		_set_status("That editor entry looks wrong, so it was skipped.")
 		return
 	_pending_uninstall = {"version": version, "channel": channel}
-	uninstall_dialog.dialog_text = "Uninstall Blazium %s (%s)?\n\nYour projects are not affected. You can install it again later." % [
-		version, HubText.channel_label(channel if not channel.is_empty() else "release")]
+	uninstall_dialog.dialog_text = Locale.fmt("Uninstall Blazium %s (%s)?\n\nYour projects are not affected. You can install it again later.", [
+		version, HubText.channel_label(channel if not channel.is_empty() else "release")])
 	uninstall_dialog.popup_centered()
 
 
@@ -538,14 +543,14 @@ func _on_uninstall_confirmed() -> void:
 	_pending_uninstall = {}
 	if version.is_empty():
 		return
-	_set_status("Uninstalling Blazium %s…" % version)
+	_set_status(Locale.fmt("Uninstalling Blazium %s…", [version]))
 	_set_action_busy(true)
 	var data: Variant = await HubCli.uninstall_async(version, channel)
 	_set_action_busy(false)
 	if data == null:
 		status.text = HubText.friendly_error(HubCli.get_last_error())
 		return
-	_set_status("Blazium %s was uninstalled." % version)
+	_set_status(Locale.fmt("Blazium %s was uninstalled.", [version]))
 	HubState.refresh_editors()
 	reload_installed()
 

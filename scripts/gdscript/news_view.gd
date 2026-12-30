@@ -47,14 +47,17 @@ var _filter_buttons: Dictionary = {}
 func _ready() -> void:
 	refresh_btn.pressed.connect(func(): _on_refresh(true))
 	back_btn.pressed.connect(_show_list)
+	article_body.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	article_body.bbcode_enabled = true
 	article_body.fit_content = false
 	article_body.scroll_active = true
 	article_body.meta_clicked.connect(_on_meta_clicked)
+	article_hosts.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	article_hosts.bbcode_enabled = true
 	article_hosts.fit_content = true
 	article_hosts.scroll_active = false
 	article_hosts.meta_clicked.connect(_on_meta_clicked)
+	article_title.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	article_title.theme_type_variation = &"SmallHeaderLabel"
 	article_title.add_theme_font_size_override("font_size", 26)
 	news_scroll.resized.connect(_update_columns)
@@ -177,7 +180,7 @@ func _on_refresh(user_asked: bool) -> void:
 		var cached := NewsFeed.read_cache()
 		if not cached.is_empty():
 			_apply_items(cached)
-			_set_status("%s · checking for new ones…" % HubText.plural(_items.size(), "article"))
+			_set_status(Locale.fmt("%s · checking for new ones…", [HubText.plural(_items.size(), "article")]))
 		else:
 			_set_status("Loading news…")
 	elif user_asked:
@@ -194,11 +197,11 @@ func _on_refresh(user_asked: bool) -> void:
 		if _items.is_empty():
 			_set_status(HubText.friendly_error(CdnClient.get_last_error()) if not CdnClient.get_last_error().is_empty() else "Couldn't load the news. Try Refresh.")
 		else:
-			_set_status("Showing news saved from last time (%d articles). Couldn't reach the server." % _items.size())
+			_set_status(Locale.fmt("Showing news saved from last time (%d articles). Couldn't reach the server.", [_items.size()]))
 		return
 	NewsFeed.write_cache(items)
 	_apply_items(items)
-	_set_status("%s · Click one to read it" % HubText.plural(_items.size(), "article"))
+	_set_status(Locale.fmt("%s · Click one to read it", [HubText.plural(_items.size(), "article")]))
 
 
 ## Rebuild the cards only when the article list changed.

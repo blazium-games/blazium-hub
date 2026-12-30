@@ -111,6 +111,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
 theme_type_variation = &"SmallHeaderLabel"
+auto_translate_mode = 2
 text = " Blazium Hub"
 vertical_alignment = 1
 

@@ -91,7 +91,7 @@ func _ready() -> void:
 		b.toggle_mode = true
 		b.button_group = group
 		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		b.tooltip_text = "Show %s templates" % ("all" if c[0] == HubStarters.CATEGORY_ALL else c[1])
+		b.tooltip_text = Locale.fmt("Show %s templates", [("all" if c[0] == HubStarters.CATEGORY_ALL else c[1])])
 		b.pressed.connect(_on_category.bind(c[0]))
 		category_bar.add_child(b)
 		_category_buttons[c[0]] = b
@@ -163,7 +163,7 @@ func load_catalog(force: bool) -> void:
 	_loading = true
 	refresh_btn.disabled = true
 	if _entries.is_empty() and _apply_catalog_text(_read_cached_catalog()):
-		_set_status("%s · checking for new ones…" % HubText.plural(_entries.size(), "template"))
+		_set_status(Locale.fmt("%s · checking for new ones…", [HubText.plural(_entries.size(), "template")]))
 		_load_thumbnails()
 	if _entries.is_empty():
 		_show_state("Loading templates…", "Fetching the latest list from the Blazium servers.", false)
@@ -180,10 +180,10 @@ func load_catalog(force: bool) -> void:
 			_show_state("Couldn't load templates", HubText.friendly_error(raw), true)
 			_set_status(HubText.friendly_error(raw))
 		else:
-			_set_status("%s · couldn't check for new ones right now" % HubText.plural(_entries.size(), "template"))
+			_set_status(Locale.fmt("%s · couldn't check for new ones right now", [HubText.plural(_entries.size(), "template")]))
 		return
 	if text == _catalog_text:
-		_set_status("%s available" % HubText.plural(_entries.size(), "template"))
+		_set_status(Locale.fmt("%s available", [HubText.plural(_entries.size(), "template")]))
 		_load_thumbnails()
 		return
 	if not _apply_catalog_text(text):
@@ -192,7 +192,7 @@ func load_catalog(force: bool) -> void:
 			_set_status("No templates available")
 		return
 	_write_cached_catalog(text)
-	_set_status("%s available" % HubText.plural(_entries.size(), "template"))
+	_set_status(Locale.fmt("%s available", [HubText.plural(_entries.size(), "template")]))
 	_load_thumbnails()
 
 
@@ -258,7 +258,7 @@ func _rebuild_grid() -> void:
 		if q.is_empty():
 			_show_state("Nothing in this category yet", "Try another category, or pick All.", false)
 		else:
-			_show_state("No templates match \"%s\"" % HubSanitize.clamp_text(q, 60), "Try a different word, or clear the search.", false)
+			_show_state(Locale.fmt("No templates match \"%s\"", [HubSanitize.clamp_text(q, 60)]), "Try a different word, or clear the search.", false)
 		return
 	_hide_state()
 	for e in shown:
@@ -355,12 +355,12 @@ func open_detail(e: Dictionary) -> void:
 	detail_summary.text = str(e.get("summary", ""))
 	var start_at := str(e.get("start_at", ""))
 	detail_start_at.visible = not start_at.is_empty()
-	detail_start_at.text = "Start editing at: %s" % start_at
+	detail_start_at.text = Locale.fmt("Start editing at: %s", [start_at])
 	var meta := PackedStringArray()
 	var size_text := HubStarters.human_size(int(e.get("size", 0)))
 	if not size_text.is_empty():
-		meta.append("Download size: %s" % size_text)
-	meta.append("Template id: %s" % str(e.get("name", "")))
+		meta.append(Locale.fmt("Download size: %s", [size_text]))
+	meta.append(Locale.fmt("Template id: %s", [str(e.get("name", ""))]))
 	detail_meta.text = "  ·  ".join(meta)
 	var has_video := not str(e.get("video", "")).is_empty()
 	video_btn.visible = has_video
@@ -444,7 +444,7 @@ func _validate_form() -> bool:
 	var parent := parent_dir_edit.text.strip_edges()
 	var project_name := project_name_edit.text.strip_edges()
 	var target := HubStarters.target_dir(parent, project_name)
-	target_label.text = "Your project will be created in:\n%s" % target if not target.is_empty() else ""
+	target_label.text = Locale.fmt("Your project will be created in:\n%s", [target]) if not target.is_empty() else ""
 	target_label.visible = not target.is_empty()
 	var problem := HubStarters.location_problem(parent, project_name)
 	problem_label.text = problem
@@ -512,9 +512,9 @@ func _on_create() -> void:
 	if not DirAccess.dir_exists_absolute(parent):
 		var mk := DirAccess.make_dir_recursive_absolute(parent)
 		if mk != OK:
-			_fail("Couldn't create the folder %s. Choose a different location." % parent, error_string(mk))
+			_fail(Locale.fmt("Couldn't create the folder %s. Choose a different location.", [parent]), error_string(mk))
 			return
-	_start_progress("Downloading %s" % str(_current.get("title", "the template")), "This usually takes a few seconds.")
+	_start_progress(Locale.fmt("Downloading %s", [str(_current.get("title", "the template"))]), "This usually takes a few seconds.")
 	var data: Variant = await HubCli.starters_download_async(starter_name, target)
 	if data == null:
 		_fail(HubText.friendly_error(HubCli.get_last_error()), HubCli.get_last_error())
@@ -523,8 +523,7 @@ func _on_create() -> void:
 	_start_progress("Adding it to your projects")
 	data = await HubCli.projects_add_async(target)
 	if data == null:
-		_fail("The files were downloaded, but Hub couldn't add the project to your list. Use Import on the Projects page. (%s)"
-				% HubText.friendly_error(HubCli.get_last_error()), HubCli.get_last_error())
+		_fail(Locale.fmt("The files were downloaded, but Hub couldn't add the project to your list. Use Import on the Projects page. (%s)", [HubText.friendly_error(HubCli.get_last_error())]), HubCli.get_last_error())
 		return
 	_stop_progress()
 	if HubSettings:
@@ -536,12 +535,13 @@ func _on_create() -> void:
 	_set_form_busy(false)
 	create_btn.visible = false
 	target_label.visible = false
-	done_body.text = "%s is in your project list now." % project_name
+	var done_parts: Array = [Locale.fmt("%s is in your project list now.", [project_name])]
 	var start_at := str(_current.get("start_at", ""))
 	if not start_at.is_empty():
-		done_body.text += "\nTip: start by opening %s." % start_at
+		done_parts.append(Locale.fmt("\nTip: start by opening %s.", [start_at]))
+	done_body.text = Locale.glue(done_parts)
 	done_panel.visible = true
-	_set_status("Created %s from the %s template" % [project_name, str(_current.get("title", ""))])
+	_set_status(Locale.fmt("Created %s from the %s template", [project_name, str(_current.get("title", ""))]))
 
 
 func _rename_project(target: String, project_name: String) -> void:

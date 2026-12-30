@@ -165,11 +165,11 @@ static func answer_text(res: Dictionary) -> String:
 	if code < 200 or code >= 300:
 		var error: Variant = body.get("error", {})
 		var message := str(error.get("message", "")) if typeof(error) == TYPE_DICTIONARY else ""
-		return "Blazium Games refused the test event (HTTP %d). %s" % [code, message]
+		return Locale.fmt("Blazium Games refused the test event (HTTP %d). %s", [code, message])
 	var rejected: Variant = body.get("rejected", [])
 	if typeof(rejected) == TYPE_ARRAY and not rejected.is_empty():
 		var first: Variant = rejected[0]
-		return "Blazium Games refused the test event. %s" % (str(first.get("message", "")) if typeof(first) == TYPE_DICTIONARY else "")
+		return Locale.fmt("Blazium Games refused the test event. %s", [(str(first.get("message", "")) if typeof(first) == TYPE_DICTIONARY else "")])
 	if int(body.get("count", 0)) != 1:
 		return "Blazium Games answered, but did not store the test event."
 	if bool(body.get("unregistered", false)):

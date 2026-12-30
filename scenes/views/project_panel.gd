@@ -89,6 +89,8 @@ var busy: bool = false:
 
 
 func _ready() -> void:
+	project_name_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	project_path_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	project_path_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	path_toggle_button.texture_normal = EYE_ICON
 	path_toggle_button.texture_pressed = EYE_OFF_ICON
@@ -230,12 +232,12 @@ static func version_choices(installed_editors: Array, current_pin: String) -> Di
 		seen[ver] = true
 		var is_mono := bool(ed.get("mono", false))
 		values.append(ver)
-		labels.append("Blazium %s%s" % [ver, " (.NET)" if is_mono else ""])
+		labels.append(Locale.fmt("Blazium %s%s", [ver, Locale.say(" (.NET)") if is_mono else ""]))
 		mono.append(is_mono)
 	var index := values.find(current_pin) if not current_pin.is_empty() else 0
 	if index < 0:
 		values.append(current_pin)
-		labels.append("Blazium %s (not installed)" % current_pin)
+		labels.append(Locale.fmt("Blazium %s (not installed)", [current_pin]))
 		mono.append(false)
 		index = values.size() - 1
 	return {"values": values, "labels": labels, "mono": mono, "index": index, "installed": seen}
@@ -263,7 +265,7 @@ func open_version_picker() -> void:
 		return
 	if _version_dialog == null:
 		_version_dialog = ConfirmationDialog.new()
-		_version_dialog.title = "Editor version"
+		Locale.bind_title(_version_dialog, "Editor version")
 		_version_dialog.ok_button_text = "Use this version"
 		_version_dialog.min_size = Vector2i(380, 340)
 		var col := VBoxContainer.new()
@@ -287,7 +289,7 @@ func open_version_picker() -> void:
 		_version_dialog.confirmed.connect(_confirm_version_choice)
 		add_child(_version_dialog)
 	var hint_label := _find_hint()
-	hint_label.text = "Which Blazium editor opens \"%s\"? Default editor uses whatever is set as the default in Editors." % project_name
+	hint_label.text = Locale.fmt("Which Blazium editor opens \"%s\"? Default editor uses whatever is set as the default in Editors.", [project_name])
 	_version_list.clear()
 	for i in _version_labels.size():
 		var text := _version_labels[i] + ("   (current)" if i == _version_index else "")
@@ -330,7 +332,7 @@ func _refresh_meta_row() -> void:
 	else:
 		_meta_label.add_theme_color_override("font_color", Color(0.85, 0.85, 0.92, 0.85))
 	if not last_opened.is_empty():
-		parts.append("Opened %s" % last_opened.substr(0, 10))
+		parts.append(Locale.fmt("Opened %s", [last_opened.substr(0, 10)]))
 	if not git_branch.is_empty():
 		parts.append("git:%s" % git_branch)
 	if uses_csharp:

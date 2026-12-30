@@ -60,10 +60,35 @@ func _ready() -> void:
 	if HubLog:
 		HubLog.log_changed.connect(_refresh_logs)
 	_build_extra_sections()
+	_build_language_section()
 	_polish_layout()
 	_load_install_path()
 	_refresh_logs()
 	_refresh_about_and_account()
+
+
+func _build_language_section() -> void:
+	var sections := get_node_or_null("Scroll/Sections")
+	if sections == null:
+		return
+	var header := Label.new()
+	header.name = "LanguageHeader"
+	header.text = "Language"
+	header.theme_type_variation = &"SmallHeaderLabel"
+	var hint := Label.new()
+	hint.name = "LanguageHint"
+	hint.text = "Buttons, settings, and messages in the Hub use this language."
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var picker := Locale.make_picker()
+	var sep := HSeparator.new()
+	sections.add_child(header)
+	sections.add_child(hint)
+	sections.add_child(picker)
+	sections.add_child(sep)
+	sections.move_child(header, 0)
+	sections.move_child(hint, 1)
+	sections.move_child(picker, 2)
+	sections.move_child(sep, 3)
 
 
 ## Section headings, a Save button for the blazium-cli path to match the editors row,
@@ -188,17 +213,22 @@ func _refresh_about_and_account() -> void:
 		var hub_ver := str(ProjectSettings.get_setting("application/config/version", "dev"))
 		var cli_bin := HubCli.resolve_cli() if HubCli else ""
 		var sidecar := HubCli.sidecar_path() if HubCli else ""
-		var lines: Array[String] = [
-			"Hub Version: %s  |  OS: %s" % [hub_ver, OS.get_name()],
-			"blazium-cli: %s" % (cli_bin if not cli_bin.is_empty() else "not found"),
-			"crash_reporter sidecar: %s" % (sidecar if not sidecar.is_empty() else "not installed"),
-		]
-		_about_label.text = "\n".join(lines)
+		_about_label.text = Locale.glue([
+			Locale.fmt("Hub Version: %s  |  OS: %s", [hub_ver, OS.get_name()]),
+			"\n",
+			Locale.fmt("blazium-cli: %s", [cli_bin if not cli_bin.is_empty() else Locale.say("not found")]),
+			"\n",
+			Locale.fmt("crash_reporter sidecar: %s", [sidecar if not sidecar.is_empty() else Locale.say("not installed")]),
+		])
 	var sess := get_node_or_null("/root/HubSession")
 	if _account_label != null and sess != null:
 		if sess.is_authenticated():
 			var disp := str(sess.profile.get("display_name", sess.profile.get("username", "Signed-in Developer")))
-			_account_label.text = "Signed in as %s%s" % [disp, " (Offline mode)" if bool(sess.get("offline_mode")) else ""]
+			_account_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_INHERIT
+			if bool(sess.get("offline_mode")):
+				_account_label.text = Locale.fmt("Signed in as %s (Offline mode)", [disp])
+			else:
+				_account_label.text = Locale.fmt("Signed in as %s", [disp])
 			_account_sign_in_btn.text = "Switch Account"
 			_account_sign_out_btn.visible = true
 		else:
@@ -227,7 +257,7 @@ func _on_run_repair() -> void:
 	if res == null:
 		res = HubCli.get_last_json()
 	if typeof(res) == TYPE_DICTIONARY:
-		status.text = "Health check complete (OK=%s, checks=%d)." % [str(res.get("ok", false)), (res.get("checks", []) as Array).size()]
+		status.text = Locale.fmt("Health check complete (OK=%s, checks=%d).", [str(res.get("ok", false)), (res.get("checks", []) as Array).size()])
 	else:
 		status.text = HubText.friendly_error(HubCli.get_last_error())
 	_refresh_about_and_account()
@@ -241,9 +271,9 @@ func _on_copy_diagnostics() -> void:
 	if re.compile("(Bearer\\s+[A-Za-z0-9._-]+|token=[A-Za-z0-9._-]+|BLAZIUM_[A-Z_]+TOKEN=[^\\s]+)") == OK:
 		raw_log = re.sub(raw_log, "[REDACTED]", true)
 	var tail := raw_log.substr(maxi(0, raw_log.length() - 6000))
-	var bundle := "Blazium Hub Diagnostics\nVersion: %s\nOS: %s\nCLI: %s\nSidecar: %s\n\n--- Recent Log ---\n%s" % [
-		hub_ver, OS.get_name(), HubCli.resolve_cli() if HubCli else "", HubCli.sidecar_path() if HubCli else "", tail]
-	DisplayServer.clipboard_set(bundle)
+	var bundle := Locale.fmt("Blazium Hub Diagnostics\nVersion: %s\nOS: %s\nCLI: %s\nSidecar: %s\n\n--- Recent Log ---\n%s", [
+		hub_ver, OS.get_name(), HubCli.resolve_cli() if HubCli else "", HubCli.sidecar_path() if HubCli else "", tail])
+	DisplayServer.clipboard_set(Locale.drawn(bundle))
 	status.text = "Redacted diagnostics bundle copied to clipboard."
 
 
