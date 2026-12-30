@@ -29,14 +29,15 @@ static func value_text(value: Variant, unit: String) -> String:
 	match unit:
 		"cents":
 			var cents := roundi(value)
-			return "%s$%s.%02d" % ["-" if cents < 0 else "", grouped(absi(cents) / 100), absi(cents) % 100]
+			var cents_part := "%02d" % (absi(cents) % 100)
+			return Locale.fmt("%s$%s.%s", ["-" if cents < 0 else "", grouped(absi(cents) / 100), cents_part])
 		"seconds":
 			var minutes := roundi(value / 60.0)
 			if minutes >= 6000:
-				return "%sh" % grouped(minutes / 60)
-			return "%sh %dm" % [grouped(minutes / 60), minutes % 60] if minutes >= 60 else "%dm" % minutes
+				return Locale.fmt("%sh", [grouped(minutes / 60)])
+			return Locale.fmt("%sh %dm", [grouped(minutes / 60), minutes % 60]) if minutes >= 60 else Locale.fmt("%dm", [minutes])
 		"ratio":
-			return "%.1f%%" % (value * 100.0)
+			return Locale.fmt("%s%%", ["%.1f" % (value * 100.0)])
 	return grouped(roundi(value)) if is_equal_approx(value, roundf(value)) else "%.2f" % value
 
 
@@ -97,7 +98,7 @@ static func missing_reason(name: String, source: String, value: Dictionary, game
 		"":
 			pass
 		"too_few_players":
-			return "Fewer than %d players are behind this number" % MIN_PLAYERS
+			return Locale.fmt("Fewer than %d players are behind this number", [MIN_PLAYERS])
 		_:
 			return "Not shown, because it would say something about single players"
 	if source == "daily_players":
@@ -105,15 +106,15 @@ static func missing_reason(name: String, source: String, value: Dictionary, game
 		if not days.is_empty() and last.is_empty():
 			return _text(days.get("reason")) if not _text(days.get("reason")).is_empty() else "The daily player numbers are not worked out yet"
 		if not last.is_empty() and last < str(game.get("from", "")).left(10):
-			return "Player numbers are worked out through %s" % last
+			return Locale.fmt("Player numbers are worked out through %s", [last])
 		if typeof(coverage) == TYPE_DICTIONARY and not str(coverage.get("setup", "")).is_empty():
 			return "No events from players yet. Turn on analytics in the game"
 		if days.is_empty() and not bool(value.get("complete", false)) and not value.get("value"):
 			return "Not worked out yet"
 	if value.get("value") == null:
 		if name.begins_with("retention_") and value.get("enough_data") == false:
-			return "Too few new players whose day has passed. It takes %d" % MIN_PLAYERS
-		return "Fewer than %d players are behind this number" % MIN_PLAYERS if value.get("enough_data") == false else "No number for this period"
+			return Locale.fmt("Too few new players whose day has passed. It takes %d", [MIN_PLAYERS])
+		return Locale.fmt("Fewer than %d players are behind this number", [MIN_PLAYERS]) if value.get("enough_data") == false else "No number for this period"
 	if not days.is_empty() and _text(days.get("first_day")).is_empty() and not bool(days.get("older_days_hidden_by_plan", false)):
 		return "Nothing recorded yet"
 	return ""
@@ -134,12 +135,12 @@ static func period_text(answer: Variant) -> String:
 	var game := _first(answer.get("games")) if typeof(answer) == TYPE_DICTIONARY else {}
 	if game.is_empty():
 		return ""
-	var out := "Last %d whole days (UTC)." % DAYS
+	var parts: Array = [Locale.fmt("Last %d whole days (UTC).", [DAYS])]
 	if bool(game.get("limited_by_plan", false)):
-		out += " Your plan shows days from %s." % str(game.get("first_allowed_day", ""))
+		parts.append(Locale.fmt(" Your plan shows days from %s.", [str(game.get("first_allowed_day", ""))]))
 		if not str(game.get("more_history_on", "")).is_empty():
-			out += " %s shows more." % str(game["more_history_on"])
-	return out
+			parts.append(Locale.fmt(" %s shows more.", [str(game["more_history_on"])]))
+	return Locale.glue(parts)
 
 
 static func web_url(game_uid: String) -> String:

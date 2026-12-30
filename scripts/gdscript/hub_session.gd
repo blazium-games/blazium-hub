@@ -197,7 +197,7 @@ func start_login() -> Error:
 	var err := _socket.connect_to_url(_login_ws_url())
 	if err != OK:
 		_socket = null
-		_set_login_state(5, "Could not connect to Blazium Games login socket (error %d)" % err)
+		_set_login_state(5, Locale.fmt("Could not connect to Blazium Games login socket (error %d)", [err]))
 		return err
 	_set_login_state(1, "")
 	return OK
@@ -264,7 +264,7 @@ func _poll_websocket(delta: float) -> void:
 			var reason := _socket.get_close_reason()
 			_socket = null
 			if login_state in [1, 2, 3] and not is_authenticated():
-				_set_login_state(5, "Login socket closed (%d %s)" % [code, reason])
+				_set_login_state(5, Locale.fmt("Login socket closed (%d %s)", [code, reason]))
 
 
 ## Processes one JSON message from games_login. Public so Autowork tests can drive it directly.
@@ -318,7 +318,7 @@ func handle_ws_message(text: String) -> void:
 		"error":
 			var err_msg := str(msg.get("error", msg.get("message", "Login failed"))).strip_edges()
 			if msg.has("retry_after"):
-				err_msg += " (retry in %ds)" % int(msg.get("retry_after", 60))
+				err_msg = Locale.glue([err_msg, Locale.fmt(" (retry in %ds)", [int(msg.get("retry_after", 60))])])
 			_set_login_state(5, err_msg)
 
 
@@ -391,7 +391,7 @@ func api_request_async(method: HTTPClient.Method, path: String, body: Variant = 
 	if err != OK:
 		req.queue_free()
 		offline_mode = true
-		return {"ok": false, "status": 0, "error": "Network request failed (%d)" % err}
+		return {"ok": false, "status": 0, "error": Locale.fmt("Network request failed (%d)", [err])}
 	var completed: Array = await req.request_completed
 	req.queue_free()
 	var result_code: int = int(completed[0])
@@ -399,7 +399,7 @@ func api_request_async(method: HTTPClient.Method, path: String, body: Variant = 
 	var raw_body: PackedByteArray = completed[3]
 	if result_code != HTTPRequest.RESULT_SUCCESS:
 		offline_mode = true
-		return {"ok": false, "status": 0, "error": "Offline or network error (%d)" % result_code}
+		return {"ok": false, "status": 0, "error": Locale.fmt("Offline or network error (%d)", [result_code])}
 	offline_mode = false
 	var text := raw_body.get_string_from_utf8()
 	var parsed: Variant = response_body(text, completed[2])
@@ -420,7 +420,7 @@ static func error_text(answer: Variant, status_code: int) -> String:
 			error = error.get("message", "")
 		if not str(error).strip_edges().is_empty():
 			return str(error)
-	return "HTTP %d" % status_code
+	return Locale.fmt("HTTP %d", [status_code])
 
 
 # --- OS Keychain / DPAPI Encrypted Persistence ---
@@ -668,7 +668,7 @@ func _chauffeur_worker(bin: String, args: PackedStringArray, env_map: Dictionary
 		"ok": code == 0,
 		"exit_code": code,
 		"output": "\n".join(out),
-		"error": "" if code == 0 else ("chauffeur exited with code %d" % code),
+		"error": "" if code == 0 else (Locale.fmt("chauffeur exited with code %d", [code])),
 	}
 	_chauffeur_done = true
 	_chauffeur_mutex.unlock()

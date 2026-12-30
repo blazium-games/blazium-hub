@@ -341,13 +341,13 @@ func _on_agent_toggled(enabled: bool, id: String) -> void:
 		_ai_status.text = "Select an existing project before changing skills."
 		return
 	_set_busy(true)
-	_ai_status.text = "Updating the Engine skill for %s…" % cb.text
+	_ai_status.text = Locale.fmt("Updating the Engine skill for %s…", [cb.text])
 	var data: Variant = await HubCli.run_json_async(args)
 	if typeof(data) != TYPE_DICTIONARY or not data.get("ok", false):
 		cb.set_pressed_no_signal(not enabled)
-		_ai_status.text = "Could not %s the skill for %s. %s" % [action, cb.text, HubCli.get_last_error()]
+		_ai_status.text = Locale.fmt("Could not %s the skill for %s. %s", [action, cb.text, HubCli.get_last_error()])
 	else:
-		var message := "%s the Engine skill for %s." % ["Installed" if enabled else "Removed", cb.text]
+		var message := Locale.fmt("%s the Engine skill for %s.", ["Installed" if enabled else "Removed", cb.text])
 		if enabled and not cb.get_meta("can_configure", false):
 			message += " Select the other scope to configure editor MCP for this client."
 		# A single skill directory may be shared by several CLI profiles.
@@ -376,15 +376,15 @@ func _on_setup_mcp_all() -> void:
 			continue
 		if not cb.get_meta("can_configure", false):
 			var required := "all projects" if _current_scope() == "project" else "one project"
-			failures.append("%s (select %s)" % [cb.text, required])
+			failures.append(Locale.fmt("%s (select %s)", [cb.text, required]))
 			continue
-		_ai_status.text = "Configuring the editor for %s…" % cb.text
+		_ai_status.text = Locale.fmt("Configuring the editor for %s…", [cb.text])
 		var data: Variant = await HubCli.run_json_async(args)
 		if typeof(data) == TYPE_DICTIONARY and data.get("ok", false):
 			done += 1
 		else:
-			failures.append("%s (%s)" % [cb.text, HubCli.get_last_error()])
-	_ai_status.text = "Editor MCP configured for %d %s." % [done, "client" if done == 1 else "clients"]
+			failures.append(Locale.fmt("%s (%s)", [cb.text, HubCli.get_last_error()]))
+	_ai_status.text = Locale.fmt("Editor MCP configured for %d %s.", [done, "client" if done == 1 else "clients"])
 	if not failures.is_empty():
 		_ai_status.text += " Could not configure " + ", ".join(failures) + "."
 	elif done > 0:
@@ -433,9 +433,9 @@ func _filter_docs(query: String) -> void:
 		if not q.is_empty() and not t.to_lower().contains(q) and not u.to_lower().contains(q):
 			continue
 		var host := u.trim_prefix("https://").get_slice("/", 0)
-		var idx := _docs_results.add_item("%s      %s" % [t, host])
+		var idx := _docs_results.add_item(Locale.fmt("%s      %s", [t, host]))
 		_docs_results.set_item_metadata(idx, u)
-		_docs_results.set_item_tooltip(idx, "Open %s in your browser" % u)
+		_docs_results.set_item_tooltip(idx, Locale.fmt("Open %s in your browser", [u]))
 
 
 func _on_doc_activated(idx: int) -> void:

@@ -20,7 +20,7 @@
 
 **Blazium Hub is the home screen for making games with [Blazium](https://blazium.app).** Open it and you can pick up any of your projects, start a new game from a ready-made template, install or switch editor versions, read the latest engine news, and, once you sign in to Blazium Games, publish builds and handle crash reports and bug tickets from your players.
 
-It's free, open source (MIT) and runs on Windows and Linux.
+It's free, open source (MIT) and runs on Windows and Linux. The interface is in English, Japanese, Chinese (Simplified and Traditional), Korean, Russian, Ukrainian, Spanish (Mexico and Spain), Portuguese (Brazil), German, French, Polish, Vietnamese, and Filipino. Pick a language from the header, or from Settings. The Hub remembers the choice on this computer.
 
 <p align="center">
   <img src="docs/media/clip_projects.gif" alt="The Projects page: hover a project, reveal its full path, change its editor version" width="760">

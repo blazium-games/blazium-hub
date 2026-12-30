@@ -166,7 +166,7 @@ func ensure_loaded() -> void:
 					"description": str(a.get("description", "")),
 				})
 	_render_list()
-	_status_label.text = "%d add-on(s) available." % _catalog.size()
+	_status_label.text = Locale.fmt("%d add-on(s) available.", [_catalog.size()])
 
 
 func _refresh_projects() -> void:
@@ -198,7 +198,7 @@ func _render_list() -> void:
 			continue
 		if not compat.is_empty() and not c.contains(compat):
 			continue
-		var idx := _addons_list.add_item("%s   ·   %s" % [title, str(item.get("author", ""))])
+		var idx := _addons_list.add_item(Locale.fmt("%s   ·   %s", [title, str(item.get("author", ""))]))
 		_addons_list.set_item_metadata(idx, item)
 		_addons_list.set_item_tooltip(idx, desc)
 	_show_selected()
@@ -249,10 +249,10 @@ func _show_selected() -> void:
 			else "[color=#ffffffa8]No add-ons match your search.[/color]"
 	else:
 		var desc := str(item.get("description", "")).strip_edges()
-		_detail_label.text = "[font_size=20][b]%s[/b][/font_size]\n[color=#ffffffa8]by %s  ·  version %s  ·  works with %s[/color]\n\n%s" % [
+		_detail_label.text = Locale.fmt("[font_size=20][b]%s[/b][/font_size]\n[color=#ffffffa8]by %s  ·  version %s  ·  works with %s[/color]\n\n%s", [
 			str(item.get("title", "")).replace("[", "[lb]"), str(item.get("author", "")).replace("[", "[lb]"),
 			str(item.get("version", "")).replace("[", "[lb]"), compat_text(str(item.get("compat", ""))),
-			(desc if not desc.is_empty() else "No description.").replace("[", "[lb]")]
+			(desc if not desc.is_empty() else "No description.").replace("[", "[lb]")])
 	_update_actions()
 
 

@@ -117,14 +117,14 @@ static func markdown_for(p_kind: String, r: Dictionary, p_game_title: String, ex
 	var title := report_title(p_kind, r)
 	lines.append("## %s" % title)
 	lines.append("")
-	lines.append("- Game: %s" % p_game_title)
-	lines.append("- %s: %s" % ["Ticket" if p_kind == "bug" else "Crash", record_id_of(r)])
+	lines.append(Locale.fmt("- Game: %s", [p_game_title]))
+	lines.append(Locale.fmt("- %s: %s", ["Ticket" if p_kind == "bug" else "Crash", record_id_of(r)]))
 	for k in r.keys():
 		if str(k) in SKIP_FIELDS or (p_kind == "bug" and k == "message"):
 			continue
-		lines.append("- %s: %s" % [pretty_key(str(k)), value_text(r[k])])
+		lines.append(Locale.fmt("- %s: %s", [pretty_key(str(k)), value_text(r[k])]))
 	if p_kind == "bug":
-		lines.append("- Status: %s" % str(r.get("status", "open")))
+		lines.append(Locale.fmt("- Status: %s", [str(r.get("status", "open"))]))
 		var desc := bug_message(r)
 		if not desc.is_empty():
 			lines.append("")
@@ -216,6 +216,7 @@ func _build() -> void:
 	_status_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(_status_chip)
 	_title_label = Label.new()
+	_title_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_title_label.add_theme_font_override("font", HEADER_FONT)
 	_title_label.add_theme_font_size_override("font_size", 22)
 	_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -428,20 +429,20 @@ func _refresh_header() -> void:
 	_title_label.text = title_text
 	if kind == "bug":
 		var st := str(record.get("status", "open")).to_lower()
-		title = "Bug: %s — %s" % [title_text, game_title]
-		_status_chip.text = " %s " % st.capitalize()
+		title = Locale.fmt("Bug: %s — %s", [title_text, game_title])
+		_status_chip.text = Locale.fmt(" %s ", [st.capitalize()])
 		_status_chip.add_theme_color_override("font_color", {"open": COLOR_OPEN, "fixed": COLOR_FIXED}.get(st, COLOR_CLOSED))
-		_meta_label.text = "%s  ·  reported by %s on %s  ·  %s" % [
-			record_id, str(record.get("reporter", "a player")), str(record.get("created_at", "")), game_title]
+		_meta_label.text = Locale.fmt("%s  ·  reported by %s on %s  ·  %s", [
+			record_id, str(record.get("reporter", "a player")), str(record.get("created_at", "")), game_title])
 		for k in _status_buttons:
 			(_status_buttons[k] as Button).visible = k != st
 	else:
-		title = "Crash: %s — %s" % [title_text, game_title]
-		_status_chip.text = " %s× " % str(record.count) if record.has("count") else " Report "
+		title = Locale.fmt("Crash: %s — %s", [title_text, game_title])
+		_status_chip.text = Locale.fmt(" %s× ", [str(record.count)]) if record.has("count") else " Report "
 		_status_chip.add_theme_color_override("font_color", COLOR_OPEN)
 		var seen := str(record.get("timestamp", record.get("last_seen", record.get("created_at", ""))))
-		_meta_label.text = "%s  ·  build %s  ·  last seen %s  ·  %s" % [
-			record_id, str(record.get("build_id", "?")), seen, game_title]
+		_meta_label.text = Locale.fmt("%s  ·  build %s  ·  last seen %s  ·  %s", [
+			record_id, str(record.get("build_id", "?")), seen, game_title])
 
 
 func _fill_bug_details() -> void:
@@ -560,7 +561,7 @@ func _apply_log_filter() -> void:
 		if l.to_lower().contains(q):
 			shown.append(l)
 	_log_text.text = "\n".join(shown)
-	_set_status("%d of %d log lines match." % [shown.size(), _log_lines.size()])
+	_set_status(Locale.fmt("%d of %d log lines match.", [shown.size(), _log_lines.size()]))
 
 
 func _load_screenshot() -> void:
@@ -581,7 +582,7 @@ func _load_screenshot() -> void:
 	if tex == null:
 		_shot_note.text = "The screenshot can't be shown here. Use Open in browser."
 		return
-	_shot_note.text = "%d × %d" % [tex.get_width(), tex.get_height()]
+	_shot_note.text = Locale.fmt("%d × %d", [tex.get_width(), tex.get_height()])
 	_shot_rect.texture = tex
 
 
@@ -596,7 +597,7 @@ func _load_stack() -> void:
 	if not is_inside_tree() or request != _stack_request:
 		return
 	if not bool(res.get("ok", false)):
-		_stack_text.placeholder_text = "Couldn't load the stack trace: %s" % str(res.get("error", "unknown error"))
+		_stack_text.placeholder_text = Locale.fmt("Couldn't load the stack trace: %s", [str(res.get("error", "unknown error"))])
 		return
 	var data: Variant = res.get("data", {})
 	if data is String:
@@ -606,8 +607,8 @@ func _load_stack() -> void:
 	var root := _stack_tree.create_item()
 	var text := PackedStringArray()
 	for f in frames:
-		var line := str(f) if typeof(f) != TYPE_DICTIONARY else "#%s %s %s" % [
-			str(f.get("index", "")), str(f.get("function", "")), str(f.get("location", f.get("file", "")))]
+		var line := str(f) if typeof(f) != TYPE_DICTIONARY else Locale.fmt("#%s %s %s", [
+			str(f.get("index", "")), str(f.get("function", "")), str(f.get("location", f.get("file", "")))])
 		text.append(line)
 		var parts := parse_frame(line)
 		var it := _stack_tree.create_item(root)
@@ -663,11 +664,11 @@ func _save_text(text: String, file_name: String) -> void:
 	dlg.file_selected.connect(func(path: String):
 		var f := FileAccess.open(path, FileAccess.WRITE)
 		if f == null:
-			_set_status("Couldn't save to %s." % path)
+			_set_status(Locale.fmt("Couldn't save to %s.", [path]))
 		else:
 			f.store_string(text)
 			f.close()
-			_set_status("Saved to %s." % path)
+			_set_status(Locale.fmt("Saved to %s.", [path]))
 		dlg.queue_free())
 	dlg.canceled.connect(dlg.queue_free)
 	add_child(dlg)
@@ -684,7 +685,7 @@ func _change_status(next_status: String) -> void:
 	for b in _status_buttons.values():
 		(b as Button).disabled = false
 	if not bool(res.get("ok", false)):
-		_set_status("Couldn't change the status: %s" % str(res.get("error", "unknown error")))
+		_set_status(Locale.fmt("Couldn't change the status: %s", [str(res.get("error", "unknown error"))]))
 		return
 	_refresh_request += 1
 	record["status"] = next_status

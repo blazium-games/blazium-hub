@@ -150,12 +150,12 @@ func _setup_helper_dialogs() -> void:
 	_locate_dialog = FileDialog.new()
 	_locate_dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
 	_locate_dialog.access = FileDialog.ACCESS_FILESYSTEM
-	_locate_dialog.title = "Locate Project Folder"
+	Locale.bind_title(_locate_dialog, "Locate Project Folder")
 	_locate_dialog.dir_selected.connect(_on_locate_dir_selected)
 	add_child(_locate_dialog)
 
 	_upgrade_backup_dialog = ConfirmationDialog.new()
-	_upgrade_backup_dialog.title = "Back Up Before Changing Editor Version?"
+	Locale.bind_title(_upgrade_backup_dialog, "Back Up Before Changing Editor Version?")
 	_upgrade_backup_dialog.ok_button_text = "Back Up & Switch"
 	_upgrade_backup_dialog.cancel_button_text = "Switch Without Backup"
 	_upgrade_backup_dialog.confirmed.connect(func(): _apply_version_pin(true))
@@ -165,13 +165,13 @@ func _setup_helper_dialogs() -> void:
 	add_child(_upgrade_backup_dialog)
 
 	_missing_editor_dialog = ConfirmationDialog.new()
-	_missing_editor_dialog.title = "Pinned Editor Not Installed"
+	Locale.bind_title(_missing_editor_dialog, "Pinned Editor Not Installed")
 	_missing_editor_dialog.ok_button_text = "Install & Open"
 	_missing_editor_dialog.confirmed.connect(_on_install_missing_confirmed)
 	add_child(_missing_editor_dialog)
 
 	_tags_dialog = ConfirmationDialog.new()
-	_tags_dialog.title = "Edit Project Tags"
+	Locale.bind_title(_tags_dialog, "Edit Project Tags")
 	var tags_vb := VBoxContainer.new()
 	var tags_lbl := Label.new()
 	tags_lbl.text = "Comma-separated tags (e.g. jam, prototype, 3d):"
@@ -184,7 +184,7 @@ func _setup_helper_dialogs() -> void:
 	add_child(_tags_dialog)
 
 	_launch_opts_dialog = ConfirmationDialog.new()
-	_launch_opts_dialog.title = "Project Launch Options"
+	Locale.bind_title(_launch_opts_dialog, "Project Launch Options")
 	var lo_vb := VBoxContainer.new()
 	var drv_lbl := Label.new()
 	drv_lbl.text = "Rendering driver override:"
@@ -206,7 +206,7 @@ func _setup_helper_dialogs() -> void:
 	add_child(_launch_opts_dialog)
 
 	_clone_dialog = ConfirmationDialog.new()
-	_clone_dialog.title = "Clone Project from Git URL"
+	Locale.bind_title(_clone_dialog, "Clone Project from Git URL")
 	var cl_vb := VBoxContainer.new()
 	var url_lbl := Label.new()
 	url_lbl.text = "Git repository URL (https:// or git@...):"
@@ -371,8 +371,8 @@ func _build_projects_list(filter_text: String) -> void:
 	empty_state.visible = count == 0
 	if count == 0:
 		if not query.is_empty() and total > 0:
-			empty_title.text = "No projects match \"%s\"" % query.substr(0, 60)
-			empty_body.text = "Try a different name, or clear the search to see all %s." % HubText.plural(total, "project")
+			empty_title.text = Locale.fmt("No projects match \"%s\"", [query.substr(0, 60)])
+			empty_body.text = Locale.fmt("Try a different name, or clear the search to see all %s.", [HubText.plural(total, "project")])
 			empty_buttons.visible = false
 		else:
 			empty_title.text = "No projects yet"
@@ -380,9 +380,9 @@ func _build_projects_list(filter_text: String) -> void:
 			empty_buttons.visible = true
 		status.text = ""
 	elif not query.is_empty():
-		status.text = "Showing %d of %s" % [count, HubText.plural(total, "project")]
+		status.text = Locale.fmt("Showing %d of %s", [count, HubText.plural(total, "project")])
 	else:
-		status.text = "%s · Double-click a project to open it in the editor" % HubText.plural(count, "project")
+		status.text = Locale.fmt("%s · Double-click a project to open it in the editor", [HubText.plural(count, "project")])
 
 
 func _default_parent_dir() -> String:
@@ -417,7 +417,7 @@ func _validate_new_form() -> bool:
 	var parent := new_path_edit.text.strip_edges()
 	var project_name := new_name_edit.text.strip_edges()
 	var target := HubStarters.target_dir(parent, project_name)
-	new_target_label.text = "Your project will be created in:\n%s" % target if not target.is_empty() else ""
+	new_target_label.text = Locale.fmt("Your project will be created in:\n%s", [target]) if not target.is_empty() else ""
 	new_target_label.visible = not target.is_empty()
 	var problem := HubStarters.location_problem(parent, project_name)
 	new_problem_label.text = problem
@@ -435,12 +435,12 @@ func _on_new_project_confirmed() -> void:
 	if not DirAccess.dir_exists_absolute(parent):
 		var mk := DirAccess.make_dir_recursive_absolute(parent)
 		if mk != OK:
-			new_problem_label.text = "Couldn't create the folder %s. Choose a different location." % parent
+			new_problem_label.text = Locale.fmt("Couldn't create the folder %s. Choose a different location.", [parent])
 			new_problem_label.visible = true
 			return
 	_set_action_busy(true)
 	new_dialog.get_ok_button().disabled = true
-	status.text = "Creating %s…" % project_name
+	status.text = Locale.fmt("Creating %s…", [project_name])
 	var do_git := _git_init_check != null and _git_init_check.button_pressed
 	var data: Variant = await HubCli.projects_create_async(target, project_name, "", do_git)
 	_set_action_busy(false)
@@ -456,7 +456,7 @@ func _on_new_project_confirmed() -> void:
 	new_dialog.hide()
 	HubState.refresh_projects()
 	reload()
-	status.text = "Created %s. Press Open Project to start working on it." % project_name
+	status.text = Locale.fmt("Created %s. Press Open Project to start working on it.", [project_name])
 
 
 func _on_add() -> void:
@@ -484,7 +484,7 @@ func _report_cli_error() -> void:
 
 
 func _on_scan_dir_selected(_dir: String):
-	status.text = "Looking for projects in %s…" % _dir
+	status.text = Locale.fmt("Looking for projects in %s…", [_dir])
 	_set_action_busy(true)
 	var dir: DirAccess = DirAccess.open(_dir)
 	if not dir:
@@ -514,7 +514,7 @@ func _on_scan_dir_selected(_dir: String):
 		status.text = "No projects found in that folder. Projects have a project.godot or project.blazium file."
 	else:
 		var added := maxi(0, HubState.projects_list.size() - before)
-		status.text = "Found %s, %d new." % [HubText.plural(found, "project"), added]
+		status.text = Locale.fmt("Found %s, %d new.", [HubText.plural(found, "project"), added])
 
 
 func _on_project_file_selected(_file: String):
@@ -531,7 +531,7 @@ func _on_project_file_selected(_file: String):
 		return
 	HubState.refresh_projects()
 	reload()
-	status.text = "Imported %s." % project_dir.get_file()
+	status.text = Locale.fmt("Imported %s.", [project_dir.get_file()])
 
 
 func _project_name_for(path: String) -> String:
@@ -545,7 +545,7 @@ func _on_remove(_path: String) -> void:
 	if _path.is_empty():
 		return
 	_pending_remove = _path
-	remove_dialog.dialog_text = "Remove \"%s\" from your project list?\n\nThe project's files stay on your computer, and you can import it again any time." % _project_name_for(_path)
+	remove_dialog.dialog_text = Locale.fmt("Remove \"%s\" from your project list?\n\nThe project's files stay on your computer, and you can import it again any time.", [_project_name_for(_path)])
 	remove_dialog.popup_centered()
 
 
@@ -555,7 +555,7 @@ func _on_remove_confirmed() -> void:
 	if _path.is_empty():
 		return
 	var project_name := _project_name_for(_path)
-	status.text = "Removing %s from the list…" % project_name
+	status.text = Locale.fmt("Removing %s from the list…", [project_name])
 	_set_action_busy(true)
 	var data: Variant = await HubCli.projects_remove_async(_path)
 	_set_action_busy(false)
@@ -564,7 +564,7 @@ func _on_remove_confirmed() -> void:
 		return
 	HubState.refresh_projects()
 	reload()
-	status.text = "Removed %s from the list. Its files were not touched." % project_name
+	status.text = Locale.fmt("Removed %s from the list. Its files were not touched.", [project_name])
 
 
 func _on_show_in_folder(_path: String) -> void:
@@ -603,7 +603,7 @@ func _maybe_prompt_missing_editor(path: String, is_run: bool) -> bool:
 	_pending_missing_version = req_ver
 	_pending_missing_channel = str(last.get("channel", "release")).strip_edges()
 	_pending_missing_run = is_run
-	_missing_editor_dialog.dialog_text = "This project is pinned to Blazium %s, which is not installed.\n\nInstall Blazium %s now and %s the project?" % [req_ver, req_ver, "run" if is_run else "open"]
+	_missing_editor_dialog.dialog_text = Locale.fmt("This project is pinned to Blazium %s, which is not installed.\n\nInstall Blazium %s now and %s the project?", [req_ver, req_ver, "run" if is_run else "open"])
 	_missing_editor_dialog.popup_centered()
 	return true
 
@@ -616,7 +616,7 @@ func _on_install_missing_confirmed() -> void:
 	_pending_missing_path = ""
 	if ver.is_empty():
 		return
-	status.text = "Installing Blazium %s…" % ver
+	status.text = Locale.fmt("Installing Blazium %s…", [ver])
 	_set_action_busy(true)
 	var res: Variant = await HubCli.install_async(ver, ch)
 	_set_action_busy(false)
@@ -647,7 +647,7 @@ func _on_version_changed(path: String, new_version: String) -> void:
 			old_ver = str(p.get("editor_version", "")).strip_edges()
 			break
 	if not new_version.is_empty() and not old_ver.is_empty() and new_version != old_ver:
-		_upgrade_backup_dialog.dialog_text = "Switch \"%s\" from Blazium %s to %s?\n\nCreating a backup copies project.blazium / project.godot before updating the version pin." % [_project_name_for(path), old_ver, new_version]
+		_upgrade_backup_dialog.dialog_text = Locale.fmt("Switch \"%s\" from Blazium %s to %s?\n\nCreating a backup copies project.blazium / project.godot before updating the version pin.", [_project_name_for(path), old_ver, new_version])
 		_upgrade_backup_dialog.popup_centered()
 	else:
 		_apply_version_pin(false)
@@ -676,7 +676,7 @@ func _apply_version_pin(make_backup: bool) -> void:
 		return
 	if make_backup:
 		_backup_project_settings(path)
-	status.text = "Updating editor pin for %s…" % _project_name_for(path)
+	status.text = Locale.fmt("Updating editor pin for %s…", [_project_name_for(path)])
 	_set_action_busy(true)
 	var data: Variant = await HubCli.projects_set_version_async(path, ver)
 	_set_action_busy(false)
@@ -686,7 +686,7 @@ func _apply_version_pin(make_backup: bool) -> void:
 		return
 	HubState.refresh_projects()
 	reload()
-	status.text = "Pinned %s to %s." % [_project_name_for(path), ver if not ver.is_empty() else "Default Editor"]
+	status.text = Locale.fmt("Pinned %s to %s.", [_project_name_for(path), ver if not ver.is_empty() else "Default Editor"])
 
 
 func _on_locate_project(old_path: String) -> void:
@@ -710,7 +710,7 @@ func _on_locate_dir_selected(new_dir: String) -> void:
 		return
 	HubState.refresh_projects()
 	reload()
-	status.text = "Relocated project to %s." % new_dir
+	status.text = Locale.fmt("Relocated project to %s.", [new_dir])
 
 
 func _on_edit_tags_requested(path: String) -> void:
@@ -772,7 +772,7 @@ func _on_open_in_ide(path: String) -> void:
 	for bin in ["cursor", "code"]:
 		var pid := OS.create_process(bin, PackedStringArray([path]))
 		if pid > 0:
-			status.text = "Opened %s in %s." % [_project_name_for(path), bin]
+			status.text = Locale.fmt("Opened %s in %s.", [_project_name_for(path), bin])
 			return
 	status.text = "Could not find Cursor or VS Code on PATH."
 
@@ -788,7 +788,7 @@ func _on_duplicate_project(path: String) -> void:
 	while DirAccess.dir_exists_absolute(dest):
 		dest = parent.path_join("%s_copy%d" % [base, n])
 		n += 1
-	status.text = "Duplicating %s…" % base
+	status.text = Locale.fmt("Duplicating %s…", [base])
 	_set_action_busy(true)
 	var code := -1
 	if OS.get_name() == "Windows":
@@ -804,7 +804,7 @@ func _on_duplicate_project(path: String) -> void:
 	_set_action_busy(false)
 	HubState.refresh_projects()
 	reload()
-	status.text = "Duplicated project to %s." % dest
+	status.text = Locale.fmt("Duplicated project to %s.", [dest])
 
 
 func _on_clone_git_pressed() -> void:
@@ -826,27 +826,27 @@ func _on_clone_confirmed() -> void:
 	if repo_name.is_empty():
 		repo_name = "cloned_project"
 	var dest := parent.path_join(repo_name)
-	status.text = "Cloning %s…" % repo_name
+	status.text = Locale.fmt("Cloning %s…", [repo_name])
 	_set_action_busy(true)
 	var out: Array = []
 	var code := OS.execute("git", PackedStringArray(["clone", "--depth", "1", url, dest]), out, true)
 	if code != 0:
 		_set_action_busy(false)
-		status.text = "git clone failed: %s" % ("\n".join(out)).substr(0, 160)
+		status.text = Locale.fmt("git clone failed: %s", [("\n".join(out)).substr(0, 160)])
 		return
 	if HubProject.is_project_dir(dest):
 		await HubCli.projects_add_async(dest)
 	_set_action_busy(false)
 	HubState.refresh_projects()
 	reload()
-	status.text = "Cloned %s into %s." % [repo_name, dest]
+	status.text = Locale.fmt("Cloned %s into %s.", [repo_name, dest])
 
 
 func _on_open(_path: String) -> void:
 	if _path.is_empty():
 		return
 	var project_name := _project_name_for(_path)
-	status.text = "Opening %s in the editor…" % project_name
+	status.text = Locale.fmt("Opening %s in the editor…", [project_name])
 	_set_action_busy(true)
 	var lopts := _launch_args_for(_path)
 	var data: Variant = await HubCli.open_project_async(_path, "", lopts["driver"], lopts["args"])
@@ -855,7 +855,7 @@ func _on_open(_path: String) -> void:
 		if not _maybe_prompt_missing_editor(_path, false):
 			_report_cli_error()
 		return
-	status.text = "The editor is starting with %s. It can take a moment." % project_name
+	status.text = Locale.fmt("The editor is starting with %s. It can take a moment.", [project_name])
 	HubState.refresh_projects()
 
 
@@ -863,7 +863,7 @@ func _on_run(_path: String) -> void:
 	if _path.is_empty():
 		return
 	var project_name := _project_name_for(_path)
-	status.text = "Starting %s…" % project_name
+	status.text = Locale.fmt("Starting %s…", [project_name])
 	_set_action_busy(true)
 	var lopts := _launch_args_for(_path)
 	var data: Variant = await HubCli.run_project_async(_path, "", lopts["driver"], lopts["args"])
@@ -872,7 +872,7 @@ func _on_run(_path: String) -> void:
 		if not _maybe_prompt_missing_editor(_path, true):
 			_report_cli_error()
 		return
-	status.text = "%s is running." % project_name
+	status.text = Locale.fmt("%s is running.", [project_name])
 	HubState.refresh_projects()
 
 

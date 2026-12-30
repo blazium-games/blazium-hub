@@ -108,7 +108,10 @@ func _init(p_entry: Dictionary = {}) -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	focus_mode = Control.FOCUS_ALL
-	tooltip_text = "Click to see details and create a project from %s" % str(entry.get("title", "this template"))
+	var tip_title := str(entry.get("title", ""))
+	if tip_title.is_empty():
+		tip_title = Locale.say("this template")
+	tooltip_text = Locale.fmt("Click to see details and create a project from %s", [tip_title])
 	_style = StyleBoxFlat.new()
 	_style.bg_color = COLOR_CARD
 	_style.set_corner_radius_all(10)

@@ -117,6 +117,8 @@ func _ready() -> void:
 	if not _is_demo():
 		call_deferred("_maybe_show_data_collection_prompt")
 	DisplayServer.window_set_min_size(Vector2i(800, 520))
+	get_window().title = "Blazium Hub"
+	Locale.capture_window_titles(get_tree().root)
 	# Templates and news load quietly in the background so their pages open instantly.
 	if templates_view.has_method("preload_in_background"):
 		templates_view.call_deferred("preload_in_background")
@@ -188,6 +190,10 @@ func _build_header() -> void:
 	_more_btn.get_popup().id_pressed.connect(func(page_id: int): select_page(page_id))
 	_more_btn.visible = false
 	nav_bar.add_child(_more_btn)
+
+	var language_picker := Locale.make_picker()
+	right_bar.add_child(language_picker)
+	Locale.locale_changed.connect(func (_code: String) -> void: _queue_header_layout())
 
 	_downloads_btn = Button.new()
 	_downloads_btn.text = "Downloads (0)"
@@ -369,11 +375,13 @@ func _refresh_account_button() -> void:
 			disp = str(sess.profile.get("username", "Account"))
 		if disp.length() > ACCOUNT_NAME_MAX:
 			disp = disp.substr(0, ACCOUNT_NAME_MAX - 1) + "…"
+		_account_btn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		_account_btn.text = disp
 		_account_btn.icon = CHEVRON_ICON
 		_account_btn.theme_type_variation = &""
 		_account_btn.tooltip_text = "Signed in to Blazium Games"
 	else:
+		_account_btn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_INHERIT
 		_account_btn.text = "Sign in"
 		_account_btn.icon = null
 		_account_btn.theme_type_variation = &"FilledButton"
@@ -387,7 +395,7 @@ func _refresh_downloads_button() -> void:
 	var dls := get_node_or_null("/root/HubDownloads")
 	var cnt: int = dls.active_count() if dls != null else 0
 	_downloads_btn.visible = cnt > 0
-	_downloads_btn.text = "Downloads (%d)" % cnt
+	_downloads_btn.text = Locale.fmt("Downloads (%d)", [cnt])
 	_queue_header_layout()
 
 

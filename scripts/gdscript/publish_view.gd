@@ -278,7 +278,7 @@ func _load_export_presets() -> void:
 	_presets_list.clear()
 	_presets = parse_export_presets(_selected_project)
 	for p in _presets:
-		_presets_list.add_item("%s (%s) -> %s" % [p["name"], p["platform"], p["export_path"]])
+		_presets_list.add_item(Locale.fmt("%s (%s) -> %s", [p["name"], p["platform"], p["export_path"]]))
 	if _presets.is_empty():
 		var idx := _presets_list.add_item("No export presets yet. Add them in the editor: Project > Export.")
 		_presets_list.set_item_disabled(idx, true)
@@ -291,9 +291,9 @@ func _run_preflight() -> void:
 	if _selected_game_uid.is_empty():
 		checks.append("Needs work: not linked to a Blazium Games listing yet (use Link to a game)")
 	else:
-		checks.append("OK: linked to game %s" % _selected_game_uid)
+		checks.append(Locale.fmt("OK: linked to game %s", [_selected_game_uid]))
 	var has_presets := not _presets.is_empty()
-	checks.append(("OK: %d export preset(s)" % _presets.size()) if has_presets else "Needs work: no export presets")
+	checks.append((Locale.fmt("OK: %d export preset(s)", [_presets.size()])) if has_presets else "Needs work: no export presets")
 	var has_plugin := FileAccess.file_exists(_selected_project.path_join("addons/blazium_games/plugin.cfg"))
 	checks.append("OK: Blazium Games add-on installed" if has_plugin else "Optional: Blazium Games add-on (sign-in, achievements, bug reporter)")
 	var has_blaze := FileAccess.file_exists(_selected_project.path_join("game.blaze")) or FileAccess.file_exists(_selected_project.path_join("build.yml"))
@@ -305,7 +305,7 @@ func _run_preflight() -> void:
 		if bool(lint.get("ok", false)):
 			var ldata: Variant = lint.get("data", {})
 			var errs: Array = ldata.get("errors", []) if typeof(ldata) == TYPE_DICTIONARY else []
-			checks.append("OK: store page passes its checks" if errs.is_empty() else "Needs work: %d store page problem(s), see Overview" % errs.size())
+			checks.append("OK: store page passes its checks" if errs.is_empty() else Locale.fmt("Needs work: %d store page problem(s), see Overview", [errs.size()]))
 	_preflight_label.text = preflight_bbcode(checks)
 
 
@@ -350,7 +350,7 @@ static func preflight_bbcode(checks: Array) -> String:
 		elif line.begins_with("Optional: "):
 			tag = "[color=#ffffff8c][b]Optional[/b][/color]"
 			text = line.trim_prefix("Optional: ")
-		rows.append("%s   %s" % [tag, text.replace("[", "[lb]")])
+		rows.append(Locale.fmt("%s   %s", [tag, text.replace("[", "[lb]")]))
 	return "\n".join(rows)
 
 
@@ -360,7 +360,7 @@ func _load_builds() -> void:
 		return
 	var res: Dictionary = await HubSession.api_request_async(HTTPClient.METHOD_GET, "/private/games/%s/builds" % _selected_game_uid)
 	if not bool(res.get("ok", false)):
-		_status_label.text = "Couldn't load your builds: %s" % str(res.get("error", ""))
+		_status_label.text = Locale.fmt("Couldn't load your builds: %s", [str(res.get("error", ""))])
 		return
 	var data: Variant = res.get("data", [])
 	var items: Array = data if typeof(data) == TYPE_ARRAY else (data.get("builds", []) if typeof(data) == TYPE_DICTIONARY else [])
@@ -370,7 +370,7 @@ func _load_builds() -> void:
 		var bid := str(b.get("uid", b.get("id", "")))
 		var ver := str(b.get("version", bid))
 		var st := str(b.get("status", b.get("scan_status", "")))
-		var idx := _builds_list.add_item("%s   ·   %s" % [ver, st if not st.is_empty() else "status unknown"])
+		var idx := _builds_list.add_item(Locale.fmt("%s   ·   %s", [ver, st if not st.is_empty() else "status unknown"]))
 		_builds_list.set_item_metadata(idx, bid)
 	_update_release_buttons()
 
@@ -401,10 +401,10 @@ func _on_export_and_publish() -> void:
 			var out_path := str(p["export_path"])
 			if out_path.is_empty():
 				out_path = export_dir.path_join(preset_name.replace(" ", "_"))
-			_append_log("Exporting preset '%s' -> %s" % [preset_name, out_path])
+			_append_log(Locale.fmt("Exporting preset '%s' -> %s", [preset_name, out_path]))
 			var exp_res: Variant = await HubCli.run_json_async(PackedStringArray(["open", _selected_project, "--headless", "--args", "--export-release", "--args", preset_name, "--args", out_path]))
 			if exp_res == null:
-				_append_log("Export warning/error: %s" % HubCli.get_last_error())
+				_append_log(Locale.fmt("Export warning/error: %s", [HubCli.get_last_error()]))
 
 	_status_label.text = "Uploading build via chauffeur…"
 	var res: Dictionary = await HubSession.publish_with_chauffeur_async(
@@ -413,7 +413,7 @@ func _on_export_and_publish() -> void:
 	)
 	_append_log(str(res.get("output", "")))
 	if not bool(res.get("ok", false)):
-		_status_label.text = "Upload failed: %s" % str(res.get("error", ""))
+		_status_label.text = Locale.fmt("Upload failed: %s", [str(res.get("error", ""))])
 		return
 
 	var changelog := _changelog_edit.text.strip_edges()
@@ -446,7 +446,7 @@ func _on_check_scans() -> void:
 		_append_log("Scan status: " + JSON.stringify(res.get("data", {})))
 		_status_label.text = "Updated virus scan status."
 	else:
-		_status_label.text = "Could not fetch scan status: %s" % str(res.get("error", ""))
+		_status_label.text = Locale.fmt("Could not fetch scan status: %s", [str(res.get("error", ""))])
 
 
 func _on_promote_selected() -> void:
@@ -461,7 +461,7 @@ func _on_promote_selected() -> void:
 		"/private/games/%s/channels/%s/promote" % [_selected_game_uid, ch],
 		{"build_id": build_id}
 	)
-	_status_label.text = "Promoted %s to %s." % [build_id, ch] if bool(res.get("ok", false)) else ("Promote failed: %s" % str(res.get("error", "")))
+	_status_label.text = Locale.fmt("Promoted %s to %s.", [build_id, ch]) if bool(res.get("ok", false)) else (Locale.fmt("Promote failed: %s", [str(res.get("error", ""))]))
 
 
 ## The empty app is the main app. Without app the service refuses to roll back a channel that several apps use.
@@ -478,7 +478,7 @@ func _on_rollback_channel() -> void:
 		rollback_path(_selected_game_uid, ch),
 		{}
 	)
-	_status_label.text = "Rolled back the main app on channel %s." % ch if bool(res.get("ok", false)) else ("Rollback failed: %s" % str(res.get("error", "")))
+	_status_label.text = Locale.fmt("Rolled back the main app on channel %s.", [ch]) if bool(res.get("ok", false)) else (Locale.fmt("Rollback failed: %s", [str(res.get("error", ""))]))
 
 
 func _run_deploy_cli(args: Array, target_log: TextEdit) -> void:
@@ -488,7 +488,7 @@ func _run_deploy_cli(args: Array, target_log: TextEdit) -> void:
 	target_log.text += "$ blazium-cli %s\n" % " ".join(argv)
 	var data: Variant = await HubCli.run_json_async(argv)
 	if data == null:
-		target_log.text += "ERROR: %s\n" % HubCli.get_last_error()
+		target_log.text += Locale.fmt("ERROR: %s\n", [HubCli.get_last_error()])
 	else:
 		target_log.text += JSON.stringify(data, "  ") + "\n"
 	target_log.scroll_vertical = INF
@@ -536,9 +536,9 @@ func _on_generate_ci_workflow() -> void:
 	var wf_path := wf_dir.path_join("blazium-publish.yml")
 	var f := FileAccess.open(wf_path, FileAccess.WRITE)
 	if f == null:
-		_status_label.text = "Could not write %s" % wf_path
+		_status_label.text = Locale.fmt("Could not write %s", [wf_path])
 		return
 	f.store_string(build_ci_workflow_yaml(_presets))
 	f.close()
-	_status_label.text = "Generated %s" % wf_path
-	_append_log("Wrote GitHub Actions workflow: %s" % wf_path)
+	_status_label.text = Locale.fmt("Generated %s", [wf_path])
+	_append_log(Locale.fmt("Wrote GitHub Actions workflow: %s", [wf_path]))

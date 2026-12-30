@@ -59,8 +59,8 @@ func open_dialog() -> void:
 
 ## POST /private/player/bugs reads these names. A message has 1 to 4000 characters.
 static func build_payload(summary: String, details: String, include_log: bool, version: String) -> Dictionary:
-	var footer := "\n\nHub: %s | OS: %s" % [version, OS.get_name()]
-	var text := ("%s\n\n%s" % [summary.strip_edges(), details.strip_edges()]).strip_edges()
+	var footer := Locale.fmt("\n\nHub: %s | OS: %s", [version, OS.get_name()])
+	var text := (Locale.fmt("%s\n\n%s", [summary.strip_edges(), details.strip_edges()])).strip_edges()
 	return {
 		"game_id": HubSession.HUB_ASSET_UID,
 		"message": text.left(MAX_MESSAGE - footer.length()) + footer,
@@ -97,7 +97,7 @@ func _on_submit() -> void:
 	var res: Dictionary = await _send_report(payload)
 	if not bool(res.get("ok", false)):
 		get_ok_button().disabled = false
-		_status_label.text = "The report was not sent: %s" % str(res.get("error", "unknown error"))
+		_status_label.text = Locale.fmt("The report was not sent: %s", [str(res.get("error", "unknown error"))])
 		return
 	var note := "Bug report sent. Thank you."
 	if not log_text.is_empty() and not await _upload_log(upload_url(res.get("data", null)), log_text):

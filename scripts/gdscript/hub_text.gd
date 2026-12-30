@@ -50,18 +50,19 @@ static func friendly_error(raw: String) -> String:
 
 
 static func plural(count: int, one: String, many: String = "") -> String:
+	var word := one if count == 1 else (many if not many.is_empty() else one + "s")
 	if count == 1:
-		return "1 %s" % one
-	return "%d %s" % [count, many if not many.is_empty() else one + "s"]
+		return Locale.say("1 {0}", [word], [0])
+	return Locale.say("{0} {1}", [count, word], [1])
 
 
 static func channel_label(channel: String) -> String:
 	match channel.strip_edges().to_lower():
 		"release":
-			return "Stable"
+			return Locale.say("Stable")
 		"prerelease", "pre-release":
-			return "Preview"
+			return Locale.say("Preview")
 		"nightly":
-			return "Nightly"
+			return Locale.say("Nightly")
 		_:
 			return channel.strip_edges().capitalize()
