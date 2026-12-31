@@ -383,7 +383,10 @@ func _render_article_bbcode(bbcode: String) -> void:
 	if re.compile("\\[img\\](.*?)\\[/img\\]") != OK:
 		article_body.append_text(bbcode)
 		return
-	var max_w := maxf(200.0, article_body.size.x - 24.0)
+	# The detail panel is hidden on first open, so its RichTextLabel can still
+	# have zero width. Both panels fill the News view's reading column.
+	var column_width := article_body.size.x if article_body.is_visible_in_tree() else size.x
+	var max_w := maxf(200.0, column_width - 24.0)
 	var pos := 0
 	for m in re.search_all(bbcode):
 		var start := m.get_start()
