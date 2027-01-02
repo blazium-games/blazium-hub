@@ -4,6 +4,7 @@ extends VBoxContainer
 ## The saved list shows at once; the feeds are checked in the background and the
 ## cards are only rebuilt when something changed. Header images are cached on disk.
 
+const JamRoster := preload("res://scripts/gdscript/jam_roster.gd")
 const NewsFeed := preload("res://scripts/gdscript/news_feed.gd")
 const HubSanitize := preload("res://scripts/gdscript/hub_sanitize.gd")
 const HubText := preload("res://scripts/gdscript/hub_text.gd")
@@ -31,6 +32,7 @@ const FILTERS := [["all", "All"], ["engine", "Engine"], ["games", "Blazium Games
 @onready var article_body: RichTextLabel = %ArticleBody
 @onready var status: Label = %NewsStatus
 
+var _jam_scroll: ScrollContainer
 var _items: Array = []
 var _items_key: String = ""
 var _loading: bool = false
@@ -126,6 +128,10 @@ func _set_status(msg: String) -> void:
 
 
 func _show_list() -> void:
+	if _jam_scroll != null:
+		_jam_scroll.queue_free()
+		_jam_scroll = null
+	article_body.visible = true
 	list_panel.visible = true
 	detail_panel.visible = false
 	back_btn.visible = false
@@ -226,7 +232,7 @@ func _populate_list() -> void:
 	_cards.clear()
 	for item in _items:
 		var src := str(item.get("source", "engine"))
-		if _active_filter == "engine" and src != "engine":
+		if _active_filter == "engine" and src != "engine" and not _is_jam_feature(item):
 			continue
 		if _active_filter == "games" and src != "games":
 			continue
@@ -297,6 +303,28 @@ func _on_item_activated(_item: Dictionary) -> void:
 	_opening = false
 
 
+func _is_jam_feature(item: Dictionary) -> bool:
+	return item.get("source") == "games" and item.get("slug") == JamRoster.SLUG
+
+
+func _show_jam(item: Dictionary, data: Dictionary) -> void:
+	article_title.text = HubSanitize.clamp_text(str(item.get("title", "")), HubSanitize.MAX_TITLE_LEN)
+	article_banner.visible = false
+	article_body.visible = false
+	_set_hosts_bbcode("")
+	_jam_scroll = ScrollContainer.new()
+	_jam_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_jam_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_jam_scroll.follow_focus = true
+	detail_panel.add_child(_jam_scroll)
+	var reader := JamRoster.new()
+	_jam_scroll.add_child(reader)
+	reader.follow.connect(func(_label: String, url: String) -> void: _on_meta_clicked(url))
+	reader.populate(data)
+	_show_detail()
+	_set_status("")
+
+
 func _open_article(item: Dictionary) -> void:
 	var slug := str(item.get("slug", ""))
 	if slug.is_empty():
@@ -306,6 +334,13 @@ func _open_article(item: Dictionary) -> void:
 		return
 
 	_set_status("Loading the article…")
+	if _is_jam_feature(item):
+		var snapshot := await CdnClient.fetch_text(JamRoster.BASE + "/reader.json", true)
+		var data: Variant = JSON.parse_string(snapshot) if not snapshot.is_empty() else null
+		if JamRoster.valid(data):
+			_show_jam(item, data)
+			return
+		# During publication or on older mirrors, keep the normal BBCode reader.
 	var base := NewsFeed.article_base_url(item)
 	var meta_path := CdnClient.article_meta_path(slug)
 	var bbcode_path := CdnClient.article_bbcode_path(slug)

@@ -86,3 +86,15 @@ func test_020_news_feed_merge_and_jams() -> void:
 	var merged := NewsFeed.merge_feeds([], g_items)
 	assert_eq(merged.size(), 1)
 	assert_true(HubSanitize.is_allowed_cdn_url("https://cdn.blazium.online/articles/rss.xml"))
+
+
+func test_020_jam_reader_snapshot() -> void:
+	var roster := preload("res://scripts/gdscript/jam_roster.gd")
+	var item := {"name": "Studio", "pitch": "A fantasy game", "detail": "Prototype", "links": []}
+	var data := {"version": 1, "slug": roster.SLUG, "updated": "Today", "intro": ["a", "b", "c", "d"], "creators": [item]}
+	assert_true(roster.valid(data))
+	data.version = 2
+	assert_false(roster.valid(data))
+	data.version = 1
+	item.links = "unexpected"
+	assert_false(roster.valid(data))
